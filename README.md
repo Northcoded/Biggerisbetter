@@ -21,6 +21,7 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 - `src/materials.js`, `src/fire.js` - what burns, how easily and for how long (rules adapted from Havoc), and the flames. The sea puts it out.
 - `src/look.js` - lighting, the one material everything shares, and post-processing. Steps quality down by itself if frames are slow.
 - `src/models.js`, `src/models/` - scanned objects and sculpted body parts, packed small.
+- `src/ground.js` - sand you can dent: a 10 cm height grid that gets ploughed, piles up, slumps, ripples and is smoothed by the tide. Objects read it to sink, lean and slide.
 - `src/world.js` - light, sky, sea, sand trails, particles. Beach-specific for now.
 - `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 
@@ -34,10 +35,6 @@ Scanned objects, surface textures and the sky are from [Poly Haven](https://poly
 
 Each level has little scenes listed under `scenes` in its level file. Wreck one and it is logged as a complaint.
 
-## Levels, in order
+## Levels
 
-1. Beach (playable)
-2. Snow resort
-3. Ocean, as a fish
-4. Town
-5. Space
+Levels stand alone; they do not have to connect. The beach is playable. Ideas so far: snow resort, ocean as a fish, town, space.

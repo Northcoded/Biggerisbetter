@@ -21,7 +21,7 @@ function sheet(img, size, count, srgb) { // a sheet of square tiles becomes one 
   Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, needsUpdate: true }); return t;
 }
 const [a, b, c, d] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl].map(image));
-const tSurf = sheet(a, 512, 7), tCol = sheet(c, 512, 48, true), tNor = sheet(d, 256, 48);
+const tSurf = sheet(a, 512, 5), tCol = sheet(c, 512, 48, true), tNor = sheet(d, 256, 48);
 export const sandTex = new THREE.Texture(b); Object.assign(sandTex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
 const hdr = new HDRLoader().parse(bytes(skyUrl).buffer);
 export const sky = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.RGBAFormat, hdr.type); Object.assign(sky, { mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, flipY: true, needsUpdate: true });
@@ -83,19 +83,4 @@ export function createPost(renderer, scene, camera) {
   let level = 2;
   const set = l => { level = l; ao.forEach(p => { p.enabled = l > 1; }); bloom.enabled = l > 0; renderer.shadowMap.autoUpdate = true; }; set(phone ? 1 : 2);
   return { size(w, h, dpr) { comp.setPixelRatio(dpr); comp.setSize(w, h); }, render() { comp.render(); }, set, get level() { return level; } };
-}
-
-// Mountainsides: real rock on the steep parts, real snow where it can settle, seen at two scales so nothing looks tiled.
-export function mountainside() {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  m.onBeforeCompile = sh => { sh.uniforms.tSurf = { value: tSurf };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP,wN;').replace('#include <project_vertex>', '#include <project_vertex>\nwP=position; wN=normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray tSurf; varying vec3 wP,wN; vec3 mB;
-      vec4 tri(float L,float s,vec3 w){ vec3 a=texture(tSurf,vec3(wP.zy*s,L)).rgb,b=texture(tSurf,vec3(wP.xz*s,L)).rgb,c=texture(tSurf,vec3(wP.xy*s,L)).rgb; vec2 A=a.gb*2.-1.,B=b.gb*2.-1.,C=c.gb*2.-1.; return vec4(vec3(0.,A.y,A.x)*w.x+vec3(B.x,0.,B.y)*w.y+vec3(C.x,C.y,0.)*w.z,a.r*w.x+b.r*w.y+c.r*w.z); }`)
-      .replace('#include <color_fragment>', `vec3 w=pow(abs(normalize(wN)),vec3(4.)); w/=w.x+w.y+w.z; vec4 r1=tri(5.,.045,w),r2=tri(5.,.17,w),s1=tri(6.,.06,w); float rk=r1.a*r2.a*4.;
-        float up=normalize(wN+r1.xyz*.55+r2.xyz*.25).y, sn=smoothstep(.70,.80,up+(r1.a-.5)*.22+wP.y*.0016-.02);
-        vec3 rock=mix(vec3(.16,.15,.17),vec3(.42,.36,.33),clamp(rk*.55+.12*sin(wP.y*.55+wP.x*.05),0.,1.)); diffuseColor.rgb=mix(rock*(.45+.6*rk),vec3(.70,.76,.86)*(.80+.40*s1.a),sn); mB=mix(r1.xyz*1.5+r2.xyz*1.,s1.xyz*.5,sn);`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(mB,0.)).xyz);'); };
-  return m;
 }

@@ -41,7 +41,7 @@ const suitC = c.set(p.suit || pick(BRIGHT)).clone(), legC = p.suit === 0x2c2430 
     const hi = count[hat] = (count[hat] ?? -1) + 1, st = p.st || 'idle';
     const y = st === 'lie' ? 0.2 + (p.up || 0) : st === 'buried' ? -0.44 * tall : st === 'swim' ? -0.3 : p.pose === 'sit' ? 0.5 * tall + (p.up || 0) : hy + (p.up || 0);
     return { person: true, skinC: sk, suitC, legC, i, hat, hi, tint: c.set(p.hatColor || pick(HATS[hat].t)).clone(), x: p.x, z: p.z, y, home: y, hy, h: hy * 2, long: hy, thin: 0.17 * wide, s, wx: s * wide, wy: tall, yaw: p.yaw, st, start: st, pose: p.pose, lines: p.lines, scene: p.scene, hut: p.hut, land: st !== 'swim',
-      label: p.label || LABELS[i % LABELS.length], need: 1.02, gain: 0.11, foot: 0.3 * Math.max(1, wide), pitch: 150 + rng() * 240, phase: rng() * 9, next: rng() * 3, q: new THREE.Quaternion(), wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, dirty: true, fit: 1, far: false };
+      label: p.label || LABELS[i % LABELS.length], need: 0.78, gain: 0.12, foot: 0.3 * Math.max(1, wide), pitch: 150 + rng() * 240, phase: rng() * 9, next: rng() * 3, q: new THREE.Quaternion(), wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, dirty: true, fit: 1, far: false };
   });
   setSurf(2); for (const k in count) hats[k] = inst(build(HATS[k].g(), false), count[k] + 1);
   setSurf(0); calm.castShadow = panic.castShadow = false;
@@ -69,7 +69,7 @@ const suitC = c.set(p.suit || pick(BRIGHT)).clone(), legC = p.suit === 0x2c2430 
     const hide = e.st === 'hidden', scared = e.st === 'stuck' || e.st === 'flee' || e.st === 'fall' || e.scared;
     const hop = e.st === 'flee' ? Math.abs(Math.sin(t * 17)) * 0.12 : e.st === 'idle' && e.pose === 'volley' ? Math.abs(Math.sin(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? Math.sin(t * 2 + e.phase) * 0.08 : 0;
     if (hide) return;
-    m.compose(v.set(e.x, e.y + hop, e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(e.st === 'stuck' ? e.fit : 1));
+    m.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(e.st === 'stuck' ? e.fit : 1));
     put(skin, m, e.skinC); put(suit, m, e.suitC); put(hats[e.hat], m, e.tint); if (e.hat !== 'bucket') put(scared ? panic : calm, m, white);
     for (let k = 0; k < 4; k++) { const [a, b] = limb(e, k, t), j = JOINTS[k]; m2.compose(v.set(j[0], j[1], 0), q.setFromEuler(eu.set(a, 0, b, 'ZXY')), one).premultiply(m); put(k < 2 ? arm : leg, m2, k < 2 ? e.skinC : e.legC); }
   }

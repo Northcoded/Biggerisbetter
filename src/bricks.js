@@ -4,7 +4,7 @@ import { box } from './props.js';
 import { surface } from './look.js';
 const BW = 0.62, BH = 0.31, BD = 0.31;
 const REST = 0, WAIT = 1, FALL = 2, LOOSE = 3, STUCK = 4, GONE = 5;
-export const BRICK = { need: 1.25, gain: 0.0095, h: BH };
+export const BRICK = { need: 1.12, gain: 0.0075, h: BH };
 
 export function createBricks(scene, huts, L) {
   const list = [], hutsOut = [];
@@ -51,7 +51,7 @@ export function createBricks(scene, huts, L) {
           // Keep debris on the beach, where the ball can get at it.
           if (b.z < L.wall + 0.6) { b.z = L.wall + 0.6; b.vz = Math.abs(b.vz) * 0.5; } if (Math.abs(b.x) > L.half - 0.6) { b.x = Math.sign(b.x) * (L.half - 0.6); b.vx *= -0.5; }
           const sp = Math.hypot(b.vx, b.vz) + 1; b.q.premultiply(dq.setFromAxisAngle(ax.set(b.vz + 0.3, 0.2, -b.vx).normalize(), sp * dt * 2.2));
-          if (b.y < BH / 2) { b.y = BH / 2; if (b.vy < -2.5) { b.vy *= -0.32; b.vx *= 0.6; b.vz *= 0.6; } else { b.st = LOOSE; } api.land(b); }
+          const g = api.ground(b.x, b.z) + BH / 2; if (b.y < g) { b.y = g; b.hit = -b.vy; if (b.vy < -2.5) { b.vy *= -0.32; b.vx *= 0.6; b.vz *= 0.6; } else { b.st = LOOSE; } api.land(b); }
           put(b);
         }
         if (!can) continue;
