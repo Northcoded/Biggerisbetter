@@ -62,3 +62,31 @@ test('incremental grid removes hidden objects and tracks moving bounds', () => {
   assert.equal(g.query(0,0,2).length,0); assert.deepEqual(g.query(80,0,2),[e]);
   g.update(e,false); assert.equal(g.query(80,0,2).length,0);
 });
+
+import { starterAssist, pickupRange, growthMultiplier, glanceObstacle } from '../src/engine/physics.js';
+test('starter help tapers out without changing later progression',()=>{
+  assert.ok(pickupRange(0.3)>0.3*1.45);
+  assert.equal(starterAssist(0.8),0);assert.equal(growthMultiplier(0.8),1);
+  assert.ok(growthMultiplier(0.3)>growthMultiplier(0.6));
+  assert.equal(pickupKick({r:0.3,vx:6,vz:0},prop(0,0,0.1),1,0),false);
+});
+test('early head-on contact gives a lateral escape only while steering',()=>{
+  const b={r:.3,vx:0,vz:0}; glanceObstacle(b,1,0,0,0,1/60);assert.equal(b.vz,0);
+  glanceObstacle(b,1,0,1,0,1/60);assert.ok(b.vz>0);assert.equal(b.vx,0);
+  const big={r:1,vx:0,vz:0};glanceObstacle(big,1,0,1,0,1/60);assert.equal(big.vz,0);
+});
+test('dense buckets and overflow buckets both track movement and removal',()=>{
+  const g=new SpatialGrid(4),e={...prop(127,0),foot:8};
+  g.rebuild([e]);assert.deepEqual(g.query(131,0,2),[e]);e.x=200;g.update(e);
+  assert.equal(g.query(131,0,2).length,0);assert.deepEqual(g.query(200,0,0),[e]);
+  g.remove(e);assert.equal(g.query(200,0,2).length,0);
+});
+
+test('cached full sync handles replaced entries, motion, and explicit removal', () => {
+  const grid=new SpatialGrid(4), a={x:0,z:0,foot:.2}, b={x:3,z:3,foot:.2}, list=[a,b];
+  grid.rebuild(list);grid.sync(list);
+  a.x=10;grid.sync(list);assert.deepEqual(grid.query(10,0,.5),[a]);
+  grid.remove(a);grid.sync(list);assert.deepEqual(grid.query(10,0,.5),[a]);
+  const c={x:-3,z:0,foot:.2};list[0]=c;grid.remove(a);grid.sync(list);
+  assert.deepEqual(grid.query(-3,0,.5),[c]);assert.deepEqual(grid.query(10,0,.5),[]);
+});

@@ -25,7 +25,7 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 - `src/people.js` - builds, hats, faces, poses.
 - `src/cloth.js` - towels and washing: points joined by springs, blown by wind and dragged by the ball.
 - `src/materials.js`, `src/fire.js` - what burns, how easily and for how long (rules adapted from Havoc), and the flames. The sea puts it out.
-- `src/look.js` - lighting, the one material everything shares, and post-processing. Steps quality down by itself if frames are slow.
+- `src/look.js` - lighting, the one material everything shares, and post-processing. Adapts effects, shadow resolution, anti-aliasing and render resolution to sustained frame load and recovers after sustained fast frames.
 - `src/models.js`, `src/models/` - scanned objects and sculpted body parts, packed small.
 - `src/ground.js` - sand you can dent: a 10 cm height grid that gets ploughed, piles up, slumps, ripples and is smoothed by the tide. Objects read it to sink, lean and slide.
 - `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.
@@ -33,7 +33,11 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 
 Physics is custom rather than a general rigid-body engine. Ordinary loose props use horizontal mass-based impulses, vertical gravity/bounce and ground friction; fast pickups can kick props briefly before collection. Attachment mass and local centre-of-mass offsets affect acceleration and rolling. Fixed structures and authored scenes retain their existing rules. The fixed clock runs 60 simulation ticks per second with a maximum of five catch-up ticks per rendered frame; excessive backlog is discarded. Rendering remains decoupled from simulation ticks.
 
-For profiling, `window.game.physicsStats` exposes current broad-phase candidate counts and cumulative impacts/chain hits; `window.game.simClock` reports ticks and dropped simulation seconds. The benchmark uses a seeded copy of the beach layout; it compares exact query results and measures lookup CPU time, not live graphical frame rate.
+For profiling, `window.game.physicsStats` exposes current broad-phase candidate counts and cumulative impacts/chain hits; `window.game.simClock` reports ticks and dropped simulation seconds. The benchmark uses a seeded copy of the beach layout; it checks exact query results against brute force and compares static and moving workloads, including full sync and incremental updates. It measures broad-phase CPU time, not graphical frame rate.
+
+### Real-device rendering benchmark
+
+Open the deployed game with `?benchmark=1` (or serve the built `dist/index.html` over HTTP with that query). Press **Run benchmark**; the ball drives a fixed route for a three-second warm-up and 20 seconds of measurement. Keep the tab visible and do not resize or rotate the device. Save the JSON report. It includes RAF FPS and frame-time percentiles, CPU simulation and render submission times, draw calls, triangles, GPU renderer if available, quality tiers, and lost simulation time. A software renderer is flagged and is not representative of GPU hardware. Compare desktop and phone on the same build; mobile quality starts lower by design. No telemetry is sent. The benchmark is opt-in and regular gameplay controls remain unchanged.
 
 A level supplies `layout(rng)`, `createWorld(scene, layout, renderer)`, planted prop types, a gate type and `createRules(api)`. Its rules control authored pickups, gate progression, boundaries, cinematic framing and environmental predicates. The existing terrain/cloth/crowd/building systems remain shared and still assume a ground plane and beach-style environment; a new type of terrain will need an adapter. See BACKLOG.md.
 

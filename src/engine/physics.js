@@ -39,7 +39,7 @@ export function collideBall(ball, e, nx, nz, penetration, canMove) {
   ball.x -= nx * correction * invA/total; ball.z -= nz * correction * invA/total;
   if (canMove) { e.x += nx * correction * invB/total; e.z += nz * correction * invB/total; e.dirty = true; }
   if (v <= 0) return 0;
-  const j = (1 + (canMove ? 0.35 : 0.45)) * v/total;
+  const j = (1 + (canMove ? 0.35 : 0.45 - 0.36*starterAssist(ball.r))) * v/total;
   ball.vx -= j*nx*invA; ball.vz -= j*nz*invA;
   if (canMove) launch(e, (e.vx || 0) + j*nx*invB, (e.vz || 0) + j*nz*invB, clamp(v*0.38, 0.35, 3.5));
   return v;
@@ -70,9 +70,26 @@ export function slide(e, dt) {
 // At speed, ordinary collectable props briefly ricochet before becoming magnetized.
 // Deliberate slow pickups and authored set pieces remain instant.
 export function pickupKick(ball, e, nx, nz) {
-  if (!movable(e) || e.pickupReady || Math.hypot(ball.vx,ball.vz)<2.4 || e.long > ball.r*0.9) return false;
+  if (ball.r < 0.55 || !movable(e) || e.pickupReady || Math.hypot(ball.vx,ball.vz)<2.4 || e.long > ball.r*0.9) return false;
   const speed = Math.hypot(ball.vx,ball.vz);
   launch(e, ball.vx*0.55+nx*0.65, ball.vz*0.55+nz*0.65, clamp(speed*0.22,0.45,2));
   e.pickupDelay = 0.13; e.pickupReady = true;
   return true;
+}
+
+// A forgiving opening that fades continuously before people-sized pickups.
+export function starterAssist(radius) { return clamp((0.75-radius)/0.45,0,1); }
+export function pickupRange(radius) { return radius*(1.45+0.65*starterAssist(radius))+0.12*starterAssist(radius); }
+export function growthMultiplier(radius) { return 1+0.55*starterAssist(radius); }
+
+// For a small ball pressing into a fixed obstacle, retain an escape direction instead
+// of repeatedly bouncing straight back. No steering is applied without player input.
+export function glanceObstacle(ball,nx,nz,ix,iz,dt) {
+  const assist=starterAssist(ball.r), into=ix*nx+iz*nz;
+  if(assist<=0||into<0.35||ball.air)return;
+  const tangent=-ix*nz+iz*nx;
+  const side=Math.abs(tangent)>0.08?Math.sign(tangent):(ball.glanceSide||1);
+  ball.glanceSide=side;
+  const speed=assist*into*dt*9;
+  ball.vx-=nz*side*speed;ball.vz+=nx*side*speed;
 }

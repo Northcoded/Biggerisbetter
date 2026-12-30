@@ -10,7 +10,7 @@ Ideas parked for later. The beach stays the reference playground for all engine 
 - **Cinematography:** Automatic comedy replays, slow-motion highlights and optional photo mode.
 - **Audio:** Spatial sound, material-specific impacts, richer crowd reactions and expressive character voices.
 - **Physics polish:** Full 3D contact shapes, angular inertia, persistent tipped orientations and brick/prop interactions, if profiling supports them.
-- **Performance:** Profile on real phones and low-powered hardware; tune terrain budgets and render interpolation.
+- **Performance:** Collect real desktop and phone GPU reports using the new `?benchmark=1` mode; tune terrain budgets and render interpolation from measurements. Software-rendered results are not representative.
 - **Architecture:** Add a second level using the level contract; generalize remaining terrain, animal, and building assumptions as required.
 - **Havoc integration:** Evaluate shared material rules, structural support, terrain reactions and reusable physics algorithms without forcing its 2D renderer into this game.
 
