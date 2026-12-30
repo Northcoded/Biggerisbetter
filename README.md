@@ -7,6 +7,8 @@ Roll a ball. Everything it touches sticks to it, stays visible, and complains. G
     npm install
     npm run dev      # play while editing (also on your phone, over the local network)
     npm run build    # one self-contained dist/index.html
+    npm test         # headless physics and clock regression tests
+    npm run bench    # seeded broad-phase correctness and timing benchmark
 
 Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 
@@ -14,7 +16,11 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 
 - `src/levels/` - level data only: what goes where, how big the exit gate is. One file per level.
 - `src/props.js` - every object, with `need` (ball radius in metres before it sticks) and `gain` (how much it adds).
-- `src/main.js` - ball, sticking, growing, reactions, camera, HUD.
+- `src/main.js` - selects the level and starts the engine.
+- `src/engine/game.js` - game orchestration, growth, reactions, camera, HUD.
+- `src/engine/physics.js` - mass, impulses, sliding, chain reactions and attachment load.
+- `src/engine/clock.js`, `src/engine/spatial.js` - fixed 60 Hz ticks and broad phase.
+- `src/levels/beach-level.js` - beach gate, authored pickups, boundary behaviour, environmental rules and camera.
 - `src/bricks.js` - buildings made of individually supported bricks that collapse when undermined.
 - `src/people.js` - builds, hats, faces, poses.
 - `src/cloth.js` - towels and washing: points joined by springs, blown by wind and dragged by the ball.
@@ -22,10 +28,14 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 - `src/look.js` - lighting, the one material everything shares, and post-processing. Steps quality down by itself if frames are slow.
 - `src/models.js`, `src/models/` - scanned objects and sculpted body parts, packed small.
 - `src/ground.js` - sand you can dent: a 10 cm height grid that gets ploughed, piles up, slumps, ripples and is smoothed by the tide. Objects read it to sink, lean and slide.
-- `src/world.js` - light, sky, sea, sand trails, particles. Beach-specific for now.
+- `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.
 - `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 
-Physics is custom rather than a general engine: a rolling ball, sticking and stacked bricks are simple enough to do directly, and cheap enough for a phone.
+Physics is custom rather than a general rigid-body engine. Ordinary loose props use horizontal mass-based impulses, vertical gravity/bounce and ground friction; fast pickups can kick props briefly before collection. Attachment mass and local centre-of-mass offsets affect acceleration and rolling. Fixed structures and authored scenes retain their existing rules. The fixed clock runs 60 simulation ticks per second with a maximum of five catch-up ticks per rendered frame; excessive backlog is discarded. Rendering remains decoupled from simulation ticks.
+
+For profiling, `window.game.physicsStats` exposes current broad-phase candidate counts and cumulative impacts/chain hits; `window.game.simClock` reports ticks and dropped simulation seconds. The benchmark uses a seeded copy of the beach layout; it compares exact query results and measures lookup CPU time, not live graphical frame rate.
+
+A level supplies `layout(rng)`, `createWorld(scene, layout, renderer)`, planted prop types, a gate type and `createRules(api)`. Its rules control authored pickups, gate progression, boundaries, cinematic framing and environmental predicates. The existing terrain/cloth/crowd/building systems remain shared and still assume a ground plane and beach-style environment; a new type of terrain will need an adapter. See BACKLOG.md.
 
 ## Credits
 

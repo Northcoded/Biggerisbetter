@@ -1,7 +1,23 @@
 # Backlog
 
-Ideas parked for later. Nothing here is started.
+Ideas parked for later. The beach stays the reference playground for all engine improvements.
+
+## Gameplay and presentation
+
+- **Character AI:** Independent activities, relationships, group reactions, escape attempts and emergent comedy.
+- **Destruction:** Material-aware structural failure, heavier debris, more convincing collapse and wider physical chain reactions.
+- **Replayability:** Hidden objectives, alternate routes, collectible discoveries and different scene outcomes.
+- **Cinematography:** Automatic comedy replays, slow-motion highlights and optional photo mode.
+- **Audio:** Spatial sound, material-specific impacts, richer crowd reactions and expressive character voices.
+- **Physics polish:** Full 3D contact shapes, angular inertia, persistent tipped orientations and brick/prop interactions, if profiling supports them.
+- **Performance:** Profile on real phones and low-powered hardware; tune terrain budgets and render interpolation.
+- **Architecture:** Add a second level using the level contract; generalize remaining terrain, animal, and building assumptions as required.
+- **Havoc integration:** Evaluate shared material rules, structural support, terrain reactions and reusable physics algorithms without forcing its 2D renderer into this game.
 
 ## Levels
 
-- **Black hole**
+- **Black hole:** Orbital motion, gravity distortion, moons, planets and star systems.
+- **Snow resort:** Snow accumulation, slippery ice, avalanches, sleds and chairlifts.
+- **Town:** Moving traffic, storefronts, street markets, intersections and destructible infrastructure.
+- **Ocean:** Buoyancy, underwater currents, marine life and progressively larger vessels.
+- **Space:** Environments with different gravity and scale.
