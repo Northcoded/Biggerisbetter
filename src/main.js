@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PROPS, part, build } from './props.js';
+import { PROPS, part, build, setSurf, surfOf } from './props.js';
+import { surface, createPost, INK, SCAN, CLAY } from './look.js';
 import { MATERIALS } from './materials.js';
 import { createPeople } from './people.js';
 import { createCloth } from './cloth.js';
@@ -17,13 +18,13 @@ const L = beach(rng), MAX_BRICKS = 420;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let pixel = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(pixel);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = CLAY ? THREE.VSMShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
 const world = createWorld(scene, L), bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
 
 // ---------- Ball
 const COL = [0xff4438, 0xfff6e2, 0xffc21f, 0xfff6e2, 0x149fd8, 0xfff6e2], SEG = 36;
-const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG, 24), 0xffffff)], false), new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x665544 }));
+const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), INK ? surface({ vertexColors: true }) : CLAY ? surface({ vertexColors: true }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.18 }));
 { const g = ballMesh.geometry, p = g.attributes.position, c = g.attributes.color, k = new THREE.Color();
   for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
     k.set(Math.abs(y) > 0.965 ? 0xfff6e2 : COL[Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI * 2) * 6) % 6]); for (let j = 0; j < 3; j++) k.toArray(c.array, (i + j) * 3); }
@@ -32,11 +33,14 @@ ballMesh.castShadow = ballMesh.receiveShadow = true; scene.add(ballMesh);
 const ball = { x: L.start[0], y: L.start_r, z: L.start[1], r: L.start_r, grown: L.start_r ** 3, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(0.35, 0, 0.2, 0.9).normalize(), squash: 0, lift: 0, air: false };
 
 // ---------- Objects
+const post = createPost(renderer, scene, camera);
 // Anything between the camera and the ball dissolves in a dither pattern, so palms never hide the action.
 const seeThrough = { uBall: { value: new THREE.Vector3() }, uR: { value: 1 } };
+dissolve.n = 0;
 function dissolve(m) {
+  const base = m.onBeforeCompile, key = 'see' + dissolve.n++; m.customProgramCacheKey = () => key;
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, seeThrough);
+    base?.call(m, sh); Object.assign(sh.uniforms, seeThrough);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSee;').replace('#include <project_vertex>', '#include <project_vertex>\nvSee = mvPosition.xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSee; uniform vec3 uBall; uniform float uR;').replace('void main() {', `void main() {
       if (-vSee.z < -uBall.z - uR * 1.9) { float off = length(vSee.xy / -vSee.z - uBall.xy / -uBall.z) * -uBall.z / uR;
@@ -44,13 +48,13 @@ function dissolve(m) {
   };
   return m;
 }
-const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), ents = [], meshes = {}, colour = new THREE.Color();
+const mat = surface({ vertexColors: true, side: THREE.DoubleSide }), ents = [], meshes = {}, colour = new THREE.Color();
 const inst = (geo, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
 const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), eu = new THREE.Euler();
 for (const h of bricks.huts) L.props.push({ type: 'roof', x: h.x, z: h.z, yaw: 0, up: h.top, hut: h });
 for (const type in PROPS) {
   const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length) continue;
-  const geo = T.geo(), b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed/.test(type);
+  setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed/.test(type);
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
   all.forEach((p, i) => {
     const s = type === 'roof' ? p.hut.w / 4.4 : fixed ? 1 : 0.88 + rng() * 0.28, tint = new THREE.Color(T.tints[Math.floor(rng() * T.tints.length)]);
@@ -67,7 +71,7 @@ const tower = ents.find(e => e.T === PROPS.tower), guard = ents.find((e, i) => e
 const gary = ents.find(e => e.person && L.people[e.i].gary), fin = ents.find(e => e.T === PROPS.fin);
 
 // ---------- Cloth and fire
-const cloth = createCloth(scene, dissolve(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))), fire = createFire(scene);
+const cloth = createCloth(scene, dissolve(surface({ vertexColors: true, side: THREE.DoubleSide, fixed: 2 }))), fire = createFire(scene);
 for (const line of ents.filter(e => e.towels)) line.towels = line.towels.map(t => { // washing on the line
   const tint = PROPS.towel.tints[(t.k + line.i * 2) % 4], e = { T: PROPS.towel, mesh: null, tint: new THREE.Color(tint), x: t.x, z: t.z, y: 1.1, hy: 0.85, h: 1.7, half: [0.45, 0.85, 0.05], long: 0.85, thin: 0.03, s: 1, yaw: 0, q: new THREE.Quaternion(), st: 'hang', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: 'Somebody’s good towel', need: 0.62, gain: 0.02, foot: 0.4, phase: rng() * 9, scene: 'laundry', heat: 0, burn: 0, char: 0, fit: 1 };
   e.cloth = cloth.add(tint, (x, y, v) => v.set(t.x + x * 0.95, 1.98 - y * 1.7, t.z + 0.02)); ents.push(e); return e; });
@@ -325,7 +329,7 @@ function draw(dt) {
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
-  world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); renderer.render(scene, camera);
+  world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
 }
 function finish() {
   beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
@@ -334,7 +338,7 @@ function finish() {
 $('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); announce('start'); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
 $('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); if (m) hush(); b.blur(); };
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(innerWidth, innerHeight, pixel); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // Fixed physics step so it plays the same on every screen. Resolution drops if the phone struggles.
@@ -346,5 +350,5 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 for (const e of ents) e.far = false;
-window.game = { cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
+window.game = { camera, look, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
 requestAnimationFrame(loop);

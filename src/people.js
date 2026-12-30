@@ -1,7 +1,7 @@
 // People: shared body parts, different builds, hats, faces that change when they panic, and poses.
 import * as THREE from 'three';
-import { part, build } from './props.js';
-const W = 0xffffff, DARK = 0x3a2a28, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), sph = (r, a = 10, b = 7) => new THREE.SphereGeometry(r, a, b), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
+import { part, build, box, cyl, sph, setSurf } from './props.js';
+const W = 0xffffff, DARK = 0x3a2a28;
 const HAIR = [0x3a2a28, 0x6b4226, 0xe8bf5a, 0xc9602c, 0xcfc6bd], BRIGHT = [0xff4438, 0x149fd8, 0xffc21f, 0xf0509b, 0x18ae86, 0x7d5cf0, 0xff7f2a];
 export const SKINS = [0xffc9a3, 0xf0a878, 0xc47d4e, 0x8d5534, 0x5f3a26, 0xff7d66];
 export const LABELS = ['Sunburnt man', 'Local surfer', 'Off-duty accountant', 'Man called Keith', 'Tourist', 'Retired wrestler', 'Influencer', 'Someone’s boss', 'Metal detector guy', 'Woman on a break', 'Man avoiding his emails', 'Regional sales manager', 'Amateur magician', 'Person who said “five more minutes”'];
@@ -27,8 +27,8 @@ const JOINTS = [[-0.26, 0.42], [0.26, 0.42], [-0.11, -0.12], [0.11, -0.12]];
 export function createPeople(specs, inst, rng) {
   const n = specs.length, pick = a => a[Math.floor(rng() * a.length)], c = new THREE.Color();
   const skin = inst(build([part(cyl(0.25, 0.21, 0.54, 9), W, 0, 0.19, 0, 0, 0, 0, 1, 1, 0.68), part(sph(0.2), W, 0, 0.66, 0), part(sph(0.045, 6, 5), W, 0, 0.64, 0.2), part(sph(0.2, 9, 6), W, 0, 0.06, 0.05, 0, 0, 0, 1.05, 0.9, 0.85)], false), n);
-  const suit = inst(build([part(cyl(0.235, 0.24, 0.24, 9), W, 0, -0.08, 0, 0, 0, 0, 1, 1, 0.82)], false), n);
-  const arm = inst(build([part(cyl(0.06, 0.05, 0.54, 7), W, 0, -0.26, 0), part(sph(0.08, 7, 5), W, 0, -0.55, 0)], false), n * 2);
+  setSurf(2); const suit = inst(build([part(cyl(0.235, 0.24, 0.24, 9), W, 0, -0.08, 0, 0, 0, 0, 1, 1, 0.82)], false), n);
+  setSurf(0); const arm = inst(build([part(cyl(0.06, 0.05, 0.54, 7), W, 0, -0.26, 0), part(sph(0.08, 7, 5), W, 0, -0.55, 0)], false), n * 2);
   const leg = inst(build([part(cyl(0.085, 0.065, 0.66, 7), W, 0, -0.33, 0), part(box(0.14, 0.08, 0.28), W, 0, -0.69, 0.05)], false), n * 2);
   const calm = inst(build([part(sph(0.03, 6, 5), DARK, -0.075, 0.69, 0.18), part(sph(0.03, 6, 5), DARK, 0.075, 0.69, 0.18), part(box(0.1, 0.025, 0.03), 0x8a2f2f, 0, 0.56, 0.175)], false), n);
   const panic = inst(build([...[-1, 1].flatMap(s => [part(sph(0.075, 8, 6), W, s * 0.085, 0.71, 0.165), part(sph(0.032, 6, 5), DARK, s * 0.085, 0.71, 0.235), part(box(0.12, 0.025, 0.03), DARK, s * 0.09, 0.82, 0.18, 0, 0, s * -0.5)]), part(sph(0.09, 9, 7), 0x6a1420, 0, 0.545, 0.15, 0, 0, 0, 1, 1.35, 0.6), part(sph(0.05, 7, 5), 0xff7a80, 0, 0.5, 0.185, 0, 0, 0, 1, 0.6, 0.6)], false), n);
@@ -41,8 +41,8 @@ export function createPeople(specs, inst, rng) {
     return { person: true, i, hat, hi, tint: c.set(p.hatColor || pick(HATS[hat].t)).clone(), x: p.x, z: p.z, y, home: y, hy, h: hy * 2, long: hy, thin: 0.17 * wide, s, wx: s * wide, wy: tall, yaw: p.yaw, st, start: st, pose: p.pose, lines: p.lines, scene: p.scene, hut: p.hut, land: st !== 'swim',
       label: p.label || LABELS[i % LABELS.length], need: 1.02, gain: 0.11, foot: 0.3 * Math.max(1, wide), pitch: 150 + rng() * 240, phase: rng() * 9, next: rng() * 3, q: new THREE.Quaternion(), wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, dirty: true, fit: 1, far: false };
   });
-  for (const k in count) hats[k] = inst(build(HATS[k].g(), false), count[k] + 1);
-  for (const e of people) hats[e.hat].setColorAt(e.hi, e.tint);
+  setSurf(2); for (const k in count) hats[k] = inst(build(HATS[k].g(), false), count[k] + 1);
+  setSurf(0); for (const e of people) hats[e.hat].setColorAt(e.hi, e.tint);
   const all = [skin, suit, arm, leg, calm, panic, ...Object.values(hats)];
 
   function limb(e, k, t) {

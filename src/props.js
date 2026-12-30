@@ -2,14 +2,19 @@
 // so thousands of objects draw in a couple of dozen calls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { CLAY } from './look.js';
 
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
-const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
-const sph = (r, w = 8, h = 6) => new THREE.SphereGeometry(r, w, h);
-const cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
+export const box = (x, y, z) => { const m = Math.min(x, y, z); return m < 0.045 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, Math.min(CLAY ? 0.09 : 0.04, m * (CLAY ? 0.42 : 0.28))); };
+export const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, Math.max(n, a < 0.06 ? 7 : 16));
+export const sph = (r, w = 8, h = 6) => new THREE.SphereGeometry(r, Math.max(w, r < 0.06 ? 8 : 16), Math.max(h, r < 0.06 ? 6 : 11));
+const cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n > 4 ? Math.max(n, 14) : n);
+// Which scanned surface each part gets (see look.js). Default per prop, with a few colours that always mean the same thing.
+let DEF = 0; export const setSurf = s => { DEF = s; };
+const SURF = { timber: 1, cloth: 2, thatch: 3 }, BY_COLOR = { 0xb5794a: 1, 0x9a6238: 1, 0x9a6a30: 1, 0x8a5a38: 1, 0xa8713f: 5, 0x946035: 5, 0x6d4630: 5, 0xe2b368: 4, 0xe9bd74: 4, 0xd6a354: 4, 0xe8c078: 4, 0xfdf8ee: 0, 0x3a2a28: 0 };
 
 export function part(g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-  if (g.index) g = g.toNonIndexed();
+  const flat = g.userData.flat; if (g.index) g = g.toNonIndexed(); g.userData.flat = flat;
   g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
   const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color();
   for (let i = 0; i < n; i += 3) {
@@ -17,7 +22,8 @@ export function part(g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx =
     for (let j = 0; j < 3; j++) c.toArray(a, (i + j) * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv');
-  g.computeVertexNormals();
+  if (g.userData.flat) g.computeVertexNormals();
+  g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(n).fill(BY_COLOR[color] ?? DEF), 1));
   return g;
 }
 export function build(parts, centre = true) {
@@ -69,7 +75,7 @@ export const PROPS = {
     geo: () => build([part(new THREE.CylinderGeometry(0.75, 0.75, 3, 10, 1, false, 0, Math.PI), W, 0, 0.75, 0, Math.PI / 2, 0, Math.PI / 2), part(box(2.7, 0.06, 1.2), 0x8a5a38, 0, 0.72, 0), ...[-0.7, 0.1, 0.9].map(x => part(box(0.3, 0.08, 1.45), WOOD, x, 0.82, 0))]) },
   palm: { mat: 'leaves', label: 'Palm tree', need: 2, gain: 0.7, foot: 0.4, tints: [0xffffff, 0xe6ffd0],
     geo: () => build([...Array.from({ length: 7 }, (_, i) => part(cyl(0.16, 0.23, 0.85, 7), i % 2 ? 0xa8713f : 0x946035, Math.pow(i / 6, 2) * 0.9, 0.4 + i * 0.78, 0, 0, 0, -i * 0.045)),
-      ...blades(8, (i, a) => { const g = new THREE.BoxGeometry(0.55, 0.05, 2.5, 1, 1, 4), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k) + 1.25; p.setX(k, p.getX(k) * (1.1 - z / 2.5)); p.setY(k, p.getY(k) + 0.45 * z - 0.32 * z * z); p.setZ(k, z); } return part(g, i % 2 ? 0x2fa35c : 0x47bd63, 0.95, 5.5, 0, 0, a, 0); }),
+      ...blades(8, (i, a) => { const g = new THREE.BoxGeometry(0.55, 0.05, 2.5, 1, 1, 4), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const z = p.getZ(k) + 1.25; p.setX(k, p.getX(k) * (1.1 - z / 2.5)); p.setY(k, p.getY(k) + 0.45 * z - 0.32 * z * z); p.setZ(k, z); } g.userData.flat = true; return part(g, i % 2 ? 0x2fa35c : 0x47bd63, 0.95, 5.5, 0, 0, a, 0); }),
       ...[0, 2, 4].map(a => part(sph(0.17, 6, 5), 0x5b3620, 0.95 + Math.cos(a) * 0.25, 5.25, Math.sin(a) * 0.25))]) },
   roof: { mat: 'thatch', label: 'An entire roof', need: 1.6, gain: 0.5, foot: 1.6, tints: [0xffffff],
     geo: () => build([part(cone(3.4, 1.7, 4), 0xe0a94e, 0, 0.85, 0, 0, Math.PI / 4, 0), part(cone(2.1, 1.25, 4), 0xf0c066, 0, 1.45, 0, 0, Math.PI / 4, 0)]) },
@@ -103,3 +109,5 @@ export const PROPS = {
   pedalo: { label: 'Pedal boat', need: 1.6, gain: 0.35, foot: 1.3, sea: true, tints: [0xff5a4e, 0x149fd8], geo: () => build([...[-0.65, 0.65].map(x => part(cyl(0.3, 0.3, 2.7, 9), 0xfdf8ee, x, 0.2, 0, 1.57)), part(box(1.7, 0.16, 2), W, 0, 0.5, 0), ...[-0.4, 0.4].map(x => part(box(0.6, 0.6, 0.14), W, x, 0.85, -0.5, -0.2)), ...[-0.8, 0.8].map(x => part(cyl(0.04, 0.04, 1.5, 5), 0xfdf8ee, x, 1.2, -0.8)), part(box(1.9, 0.08, 1.4), 0xffc21f, 0, 1.95, -0.4)]) },
   fin: { label: 'Shark (Gary)', need: 0.95, gain: 0.05, foot: 0.5, sea: true, swims: true, tints: [0x5d7488], geo: () => build([part(cone(0.5, 1.1, 4), W, 0, 0.45, 0, -0.35, 0, 0, 0.22, 1, 1)]) },
 };
+
+export const surfOf = T => SURF[T.mat] || 0;

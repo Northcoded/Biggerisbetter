@@ -10,7 +10,7 @@ export function createCloth(scene, material) {
   const base = material.onBeforeCompile; // crisp stripes, drawn per pixel
   material.onBeforeCompile = sh => {
     base(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float row; varying float vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = row;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRow;').replace('#include <color_fragment>', 'float lum = max(vColor.r, max(vColor.g, vColor.b)); diffuseColor.rgb *= mix(vColor.rgb, vec3(1., .92, .76) * smoothstep(.05, .75, lum), step(.5, fract(vRow * 4.5)));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRow;').replace('#include <color_fragment>', 'float lum = max(vColor.r, max(vColor.g, vColor.b)); diffuseColor.rgb = mix(vColor.rgb, vec3(1., .92, .76) * smoothstep(.05, .75, lum), step(.5, fract(vRow * 4.5)));');
   };
    g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
