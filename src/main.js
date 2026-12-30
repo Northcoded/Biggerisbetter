@@ -78,7 +78,7 @@ function take(e) {
   attach(e); e.st = 'stuck'; e.fit = 1; grow(e.gain); sfx.pop(ball.r);
   const key = e.person ? 'Very upset people' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
-  if (e.person) { sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (Math.random() < 0.5) say(e, pick(CLEAR)); }
+  if (e.person) { if (!sfx.classicScream()) sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (Math.random() < 0.5) say(e, pick(CLEAR)); }
   if (e.T && e.gain >= 0.3) { sfx.thud(); shake = 0.35; }
   if (e === tower) { towerDown = true; shake = 0.9; sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 90, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
 }

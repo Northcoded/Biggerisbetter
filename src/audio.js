@@ -1,4 +1,14 @@
-// Everything is synthesised, so there are no sound files to load.
+// Voices are recorded clips in src/sounds (see README there); everything else is synthesised.
+// Clips are recorded clean. The muffling happens live, depending on where on the ball the person is.
+const files = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?inline', import: 'default' });
+const clips = {}; // "m-yelp" -> [AudioBuffer]
+function loadClips() {
+  for (const [path, uri] of Object.entries(files)) {
+    const key = path.split('/').pop().replace(/-?\d*\.mp3$/, ''), raw = atob(uri.slice(uri.indexOf(',') + 1)), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    ctx.decodeAudioData(bytes.buffer, b => (clips[key] ||= []).push(b), () => {});
+  }
+}
 let ctx, master, noise, muted = false, lastVoice = 0, lastPop = 0, lastCrunch = 0;
 
 export function startAudio() {
@@ -8,6 +18,7 @@ export function startAudio() {
   master.connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  loadClips();
   // Surf
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
   s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0.035;
@@ -39,10 +50,27 @@ export function thud(v = 1) {
   o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
   o.connect(g).connect(master); o.start(t); o.stop(t + 0.32);
 }
+let talking = 0;
 const VOWELS = [[800, 1200], [500, 900], [350, 2000], [450, 1000]];
 // clarity 0 = face-down in the sand (hummed through a pillow), 1 = out in the open.
 export function voice(pitch, clarity, long) {
-  if (!ctx || ctx.currentTime - lastVoice < 0.13) return;
+  if (!ctx || ctx.currentTime - lastVoice < 0.13 || talking >= 3) return;
+  const who = pitch > 330 ? 'f' : 'm', wheee = long && clarity > 0.75 && Math.random() < 0.2;
+  const set = (wheee && clips.wheee) || clips[`${who}-${long ? 'scream' : 'yelp'}`];
+  if (set) {
+    const t = lastVoice = ctx.currentTime, s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = set[Math.random() * set.length | 0];
+    // Each person keeps their own pitch, so a handful of clips sounds like a crowd.
+    s.playbackRate.value = Math.min(1.35, Math.max(0.78, pitch / (who === 'f' ? 340 : 210))) * (0.95 + Math.random() * 0.1);
+    lp.type = 'lowpass'; lp.Q.value = 1.5; lp.frequency.value = 300 * Math.pow(30, clarity);
+    g.gain.value = 0.42 - clarity * 0.2;
+    let stopAt = 0;
+    if (long) { // start somewhere different and cut it short, so one clip never sounds the same twice
+      const len = 0.8 + Math.random() * 0.9; g.gain.setValueAtTime(g.gain.value, t + len); g.gain.linearRampToValueAtTime(0, t + len + 0.2);
+      stopAt = t + len + 0.22;
+    }
+    s.connect(lp).connect(g).connect(master); talking++; s.onended = () => talking--; s.start(t, long ? Math.random() * Math.max(0, s.buffer.duration - 2.4) : 0); if (stopAt) s.stop(stopAt); return;
+  }
   const t = lastVoice = ctx.currentTime, dur = long ? 0.55 + Math.random() * 0.3 : 0.22;
   const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = env(0.10 + clarity * 0.05, t, dur);
   const wob = ctx.createOscillator(), wg = ctx.createGain();
@@ -55,6 +83,13 @@ export function voice(pitch, clarity, long) {
   for (const fq of v) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fq * (0.55 + clarity * 0.45); b.Q.value = 5; o.connect(b).connect(lp); }
   lp.connect(g).connect(master);
   o.start(t); wob.start(t); o.stop(t + dur + 0.05); wob.stop(t + dur + 0.05);
+}
+// The old-movie scream. Rare on purpose: never twice within 35 seconds.
+let lastClassic = -20;
+export function classicScream() {
+  if (!ctx || !clips.wilhelm || ctx.currentTime - lastClassic < 35 || Math.random() > 0.3) return false;
+  const s = ctx.createBufferSource(), g = ctx.createGain(); lastClassic = lastVoice = ctx.currentTime;
+  s.buffer = clips.wilhelm[Math.random() * clips.wilhelm.length | 0]; g.gain.value = 0.55; s.connect(g).connect(master); s.start(); return true;
 }
 export function fanfare() {
   if (!ctx) return;
