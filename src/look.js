@@ -94,7 +94,10 @@ export function createPost(renderer, scene, camera) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.6, 1.25); { const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );', 'gl_FragColor = mix( outputColor, texel, alpha ); if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.); gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.));'); if (!hp.fragmentShader.includes('isnan')) console.warn('bloom guard missing'); } comp.addPass(bloom); comp.addPass(new OutputPass());
   comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position,1.); }',
     fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 u; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.06); c+=vec3(.0,.004,.014)*(1.-l)*(1.-l); c=mix(c,c*c*(3.-2.*c),.08); c*=mix(.9,1.,smoothstep(1.1,.35,length((u-.5)*vec2(1.,1.05)))); gl_FragColor=vec4(c,1.); }' }));
-  let level = 2;
-  const set = l => { level = l; ao.forEach(p => { p.enabled = l > 1; }); bloom.enabled = l > 0; renderer.shadowMap.autoUpdate = true; }; set(phone ? 1 : 2);
+  let level = -1;
+  const set = l => { if(level===l)return; level = l; ao.forEach(p => { p.enabled = l > 1; }); bloom.enabled = l > 0;
+    const samples=l===2?4:l===1?2:0;
+    for(const rt of [comp.renderTarget1,comp.renderTarget2])if(rt.samples!==samples){rt.samples=samples;rt.dispose();}
+    renderer.shadowMap.autoUpdate = true; }; set(phone ? 1 : 2);
   return { size(w, h, dpr) { comp.setPixelRatio(dpr); comp.setSize(w, h); }, render() { comp.render(); }, set, get level() { return level; } };
 }

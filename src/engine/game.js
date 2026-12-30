@@ -7,9 +7,10 @@ import { createCloth } from '../cloth.js';
 import { createFire } from '../fire.js';
 import { createBricks, BRICK } from '../bricks.js';
 import { createInput } from '../input.js';
+import { createQualityController, summarizeFrames } from './performance.js';
 import { createClock } from './clock.js';
 import { SpatialGrid } from './spatial.js';
-import { addLoad, driveResponse, loadOffset, movable, collideBall, collideProps, slide, pickupKick } from './physics.js';
+import { addLoad, driveResponse, loadOffset, movable, collideBall, collideProps, slide, pickupKick, starterAssist, pickupRange, growthMultiplier, glanceObstacle } from './physics.js';
 import { createVinyl, vinyl } from '../vinyl.js';
 import * as sfx from '../audio.js';
 
@@ -18,9 +19,10 @@ const $ = id => document.getElementById(id), canvas = $('game');
 let seed = 7; const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const L = level.layout(rng), MAX_BRICKS = 420;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const PHONE = matchMedia('(pointer: coarse)').matches;
 let pixel = Math.min(devicePixelRatio, PHONE ? 1.5 : 1.75); renderer.setPixelRatio(pixel);
+renderer.info.autoReset = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
 const world = level.createWorld(scene, L, renderer), sand = world.ground, bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
@@ -41,6 +43,7 @@ const ball = { x: L.start[0], y: L.start_r, z: L.start[1], r: L.start_r, grown: 
 
 // ---------- Objects
 const post = createPost(renderer, scene, camera);
+world.setQuality?.(post.level);
 // Anything between the camera and the ball dissolves in a dither pattern, so palms never hide the action.
 const seeThrough = { uBall: { value: new THREE.Vector3() }, uR: { value: 1 } };
 dissolve.n = 0;
@@ -145,7 +148,7 @@ function attach(e) {
 // Every pickup kicks the whole ball outward like jelly; quick ones in a row climb a scale and count for more.
 let combo = 0, comboT = 0, stage = 0;
 function grow(g, small) {
-  g *= 1 + Math.min(0.3, combo * 0.01); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
+  g *= (small ? 1 : growthMultiplier(ball.r)) * (1 + Math.min(0.3, combo * 0.01)); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
   if (!small) { combo++; comboT = 1.3; }
 }
 // The camera holds still while you swell, then a growth spurt throws it back and a new size of thing is on the menu.
@@ -203,6 +206,7 @@ let slowmo = 0;
 
 function moveBall(dt) {
   const i = input.read(), r = ball.r, top = (4.8 + r * 2.7) * (1 + ball.rush * 0.15), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  ball.ix=ix; ball.iz=iz;
   const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * (ball.air ? 0.3 : 1));
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
   if (rules.isWet(ball) && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = rules.isWet(ball);
@@ -330,14 +334,15 @@ function moveEnts(dt) {
 // Resolve contacts after movement; candidates include full prop extents.
 function ballContacts(dt) {
   const r = ball.r;
-  const candidates = grid.query(ball.x, ball.z, r * 1.45 + 0.25, nearby);
+  const attraction=pickupRange(r), assist=starterAssist(r);
+  const candidates = grid.query(ball.x, ball.z, attraction + 0.25, nearby);
   physicsStats.ballCandidates = candidates.length;
   for (const e of candidates) {
     if (['stuck','roof','hidden','topple','perch'].includes(e.st)) continue;
     let dx = e.x - ball.x, dz = e.z - ball.z, d = Math.hypot(dx, dz) || 0.001;
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Close enough and small enough: it gets sucked in.
-    if (!e.pickupDelay && r >= e.need && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall' || e.st === 'slide') && d < r * 1.45 + e.foot && !ball.air) { const pull = (2.5 + r * 3.2) * dt; e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); }
+    if (!e.pickupDelay && r >= e.need && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall' || e.st === 'slide') && d < attraction + e.foot && !ball.air) { const pull = Math.min(d,(2.5 + r * 3.2 + assist*3.5) * dt); e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); }
     dx = e.x - ball.x; dz = e.z - ball.z; d = Math.hypot(dx, dz) || 0.001;
     // Contact
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.86) : touch, gap = ball.y - r;
@@ -349,7 +354,8 @@ function ballContacts(dt) {
       }
       if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
         const nx = dx || dz ? dx / d : 1, nz = dz / d;
-        const v = collideBall(ball, e, nx, nz, reach + e.foot - d, movable(e));
+        const mobile=movable(e), v = collideBall(ball, e, nx, nz, reach + e.foot - d, mobile);
+        if(!mobile) glanceObstacle(ball,nx,nz,ball.ix,ball.iz,dt);
         grid.update(e);
         if (v > 1) { physicsStats.impacts++; e.wob = 1; e.wt = 0; ball.squash = 0.1; sfx.thud(0.3); if (e.person) sfx.voice(e.pitch, 0.8, false); }
       }
@@ -404,13 +410,22 @@ function writeEnts(dt) {
     }
     if (e.person || e.dog) { if (inView(e)) crowd.write(e, clock); continue; }
     if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
-    m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.gone = k === 0;
+    m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
   }
   crowd.flush(); cloth.draw();
   for (const k in meshes) { // pack the visible ones at the front of each batch and draw only those
-    const mesh = meshes[k], M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0;
-    for (const e of mesh.owners) { if (e.gone || !inView(e)) continue; M.array.set(e.M, n * 16); e.col.toArray(C.array, n++ * 3); }
-    mesh.count = n; mesh.visible = n > 0; M.needsUpdate = C.needsUpdate = true;
+    const mesh = meshes[k], M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0, matrixDirty=false, colorDirty=false;
+    const slots=mesh.slots ||= [], versions=mesh.versions ||= [];
+    for (const e of mesh.owners) {
+      if (e.gone || !inView(e)) continue;
+      const changed=slots[n]!==e || versions[n]!==e.renderVersion;
+      if(changed){ M.array.set(e.M,n*16); matrixDirty=true; }
+      const j=n*3;
+      if(slots[n]!==e || Math.abs(C.array[j]-e.col.r)>1e-6 || Math.abs(C.array[j+1]-e.col.g)>1e-6 || Math.abs(C.array[j+2]-e.col.b)>1e-6){ e.col.toArray(C.array,j); colorDirty=true; }
+      slots[n]=e; versions[n]=e.renderVersion; n++;
+    }
+    mesh.count = n; mesh.visible = n > 0;
+    if(matrixDirty)M.needsUpdate=true; if(colorDirty)C.needsUpdate=true;
   }
   for (const b of bricks.stuck) { v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
   bricks.flush();
@@ -463,30 +478,55 @@ function finish() {
   beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
   $('score').textContent = `${complaints} of ${SCENE_N} complaints received`; $('done').hidden = false; $('keep').focus();
 }
-$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); };
+$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); if (benchmarkMode) startBenchmark(); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
 $('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); b.blur(); };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(innerWidth, innerHeight, pixel); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-// Resolution drops if the phone struggles.
-let last = performance.now(), slow = 0;
-const simClock = createClock();
+// Sustained load changes quality; isolated long frames and hidden tabs do not.
+let last = performance.now();
+const simClock = createClock(), quality = createQualityController(post.level, pixel);
+const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
+let benchmark = null;
+function startBenchmark() {
+  const read=input.read;
+  benchmark={begin:performance.now(),tick:simClock.ticks,drop:simClock.dropped,samples:[],tiers:new Set(),read,viewport:[innerWidth,innerHeight],invalid:false};
+  input.read=()=>{const t=(simClock.ticks-benchmark.tick)/60; const a=t<5?Math.PI:t<11?2.15:t<17?3.8:Math.PI;input.x=Math.sin(a);input.z=Math.cos(a);return input;};
+}
+function finishBenchmark() {
+  const b=benchmark; input.read=b.read; benchmark=null;
+  const gl=renderer.getContext(), ext=gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu=ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'Not reported';
+  const report={...summarizeFrames(b.samples),gpu,software:/swiftshader|llvmpipe|software|lavapipe/i.test(gpu),valid:!b.invalid,viewport:b.viewport,devicePixelRatio,qualityTiers:[...b.tiers],simulationTicks:simClock.ticks-b.tick,droppedSeconds:+(simClock.dropped-b.drop).toFixed(2),radius:+ball.r.toFixed(3),userAgent:navigator.userAgent};
+  window.game.benchmarkResult=report;
+  const panel=document.createElement('section'); panel.style.cssText='position:fixed;inset:8% 5% auto;max-width:600px;margin:auto;padding:20px;background:#14232a;color:white;z-index:10000;border-radius:12px;font:14px system-ui;max-height:80vh;overflow:auto';
+  const title=document.createElement('h2');title.textContent='20-second beach benchmark';const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(report,null,2);
+  const save=document.createElement('button');save.textContent='Save results';save.onclick=()=>{const url=URL.createObjectURL(new Blob([pre.textContent],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='beach-benchmark.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const close=document.createElement('button');close.textContent='Continue playing';close.onclick=()=>panel.remove();panel.append(title,pre,save,close);document.body.append(panel);
+}
+addEventListener('visibilitychange',()=>{quality.reset();if(benchmark)benchmark.invalid=true;last=performance.now();});
+addEventListener('resize',()=>{if(benchmark)benchmark.invalid=true;});
 function loop(now) {
-  // Quality changes happen before drawing: they wipe the canvas, and doing it afterwards showed a blank frame.
-  if (slow > 0.024 && post.level > 0) { post.set(post.level - 1); slow = 0.014; }
-  else if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   const raw = Math.max(0, (now - last) / 1000); last = now;
+  const q = document.hidden ? null : quality.sample(raw);
+  if(q){post.set(q.level);world.setQuality?.(q.level);if(pixel!==q.pixel){pixel=q.pixel;renderer.setPixelRatio(pixel);resize();}}
   const dt = Math.min(raw, 0.1); slowmo = Math.max(0, slowmo - dt);
+  const t0=performance.now();
   simClock.advance(raw, rules.active ? 0.62 : slowmo > 0 ? 0.35 : 1, step);
-  draw(dt); slow = slow * 0.985 + Math.min(raw, 0.05) * 0.015;
+  const t1=performance.now();renderer.info.reset();draw(dt);
+  if(benchmark){
+    const elapsed=now-benchmark.begin;
+    if(elapsed>=3000 && raw>0){benchmark.samples.push({ms:raw*1000,sim:t1-t0,draw:performance.now()-t1,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});benchmark.tiers.add(post.level+' @ '+pixel.toFixed(2));}
+    if(elapsed>=23000)finishBenchmark();
+  }
   requestAnimationFrame(loop);
 }
 for (const [i, e] of ents.entries()) { e.bodyId = i; e.far = false; e.gy = e.gx = e.gz = 0; orient(e); }
 grid.rebuild(ents, e => !['stuck','roof','hidden','topple','perch'].includes(e.st));
 window.game = { physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
 requestAnimationFrame(loop);
-$('go').textContent = 'Roll'; $('go').disabled = false;
+$('go').textContent = benchmarkMode ? 'Run benchmark' : 'Roll'; $('go').disabled = false;
 
 return window.game;
 }

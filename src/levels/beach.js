@@ -50,6 +50,8 @@ export function beach(rng) {
   for (const [t, x, z] of [['duck', -14, 21.5], ['duck', 27, 23], ['pedalo', -30, 23], ['pedalo', 3, 25], ['ring', -6, 20], ['ring', 20, 20.5], ['ring', -22, 24], ['ring', 34, 21], ['ring', 8, 20], ['buoy', -36, 25], ['buoy', 17, 25.5]]) put(t, x, z);
 
   const scatter = (type, n, r, z0 = -26, z1 = 14, xr = 43) => { for (let i = 0, t = 0; i < n && t < n * 40; t++) { const x = rnd(-xr, xr), z = rnd(z0, z1); if (!free(x, z, r)) continue; taken.push([x, z, r]); put(type, x, z); i++; } };
+  // A short, visible starter trail rewards the first forward movement; explicit yaw keeps the rest of the seeded layout unchanged.
+  for (let i=0;i<8;i++) put(i%3===0?'star':'shell',Math.sin(i*1.7)*0.27,10.45-i*0.47,i*0.8);
   for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 1.3 + i * 0.17; put(i % 3 ? 'shell' : 'star', Math.cos(a) * d, 11 + Math.sin(a) * d * 0.7); }
   for (const [k, x, z, r, y] of [['car', -28.5, -24.5, 3, 1.4], ['horse', 28.5, -25, 1.5, -0.3], ['phone', 11.5, -26, 1, 0], ['firepit', -39, 9, 2, 0], ['barrels', -11, -25.6, 2.4, 0.2], ['chest', -41.5, -12, 1, 0.8], ['bench', -5.5, -9.5, 1.2, 0.2], ['bench', 17, -3, 1.2, -0.4]]) { taken.push([x, z, r]); put(k, x, z, y, k === 'firepit' ? { lit: true } : undefined); }
   scatter('boat', 4, 2, 4); scatter('palm', 7, 1.2, -17, -8); scatter('cart', 3, 1.7, -9, 4);
