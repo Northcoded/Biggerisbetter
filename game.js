@@ -20,7 +20,7 @@ scene.add(sun);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(80, 80),
-  new THREE.MeshStandardMaterial({ color: 0xffffff })
+  new THREE.MeshStandardMaterial({ color: 0xf3dfa6 })
 );
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
@@ -52,6 +52,16 @@ makeBuilding(-5, -4, 6, 7);
 makeBuilding(4, -6, 5, 5);
 makeBuilding(-3, 5, 7, 4);
 makeBuilding(6, 4, 4, 8);
+
+// Beach level gate: a lifeguard tower blocks the way until the ball is big enough.
+const GATE_X = 20, GATE_RADIUS = 1.5, GATE_SIZE = 1.8;
+const tower = new THREE.Mesh(
+  new THREE.BoxGeometry(3, 6, 3),
+  new THREE.MeshStandardMaterial({ color: 0xe53935 })
+);
+tower.position.set(GATE_X, 3, 0);
+scene.add(tower);
+let gateOpen = false;
 
 let r = 0.5, count = 0;
 let px = 0, pz = 0, vx = 0, vz = 0;
@@ -100,9 +110,28 @@ function frame() {
     }
   }
 
+  if (!gateOpen) {
+    if (r >= GATE_SIZE) {
+      scene.remove(tower);
+      gateOpen = true;
+    } else {
+      const ex = px - GATE_X, ez = pz;
+      const d = Math.hypot(ex, ez);
+      const minD = r + GATE_RADIUS;
+      if (d > 0 && d < minD) {
+        px = GATE_X + (ex / d) * minD;
+        pz = (ez / d) * minD;
+        vx = 0;
+        vz = 0;
+      }
+    }
+  }
+
   ball.position.set(px, r, pz);
   ball.scale.setScalar(r);
-  hud.textContent = 'Size ' + r.toFixed(2) + ' · Bricks ' + count;
+  hud.textContent = gateOpen
+    ? 'Size ' + r.toFixed(2) + ' · Bricks ' + count + ' · Beach cleared'
+    : 'Size ' + r.toFixed(2) + ' · Bricks ' + count + ' · Need ' + GATE_SIZE + ' to pass the tower';
 
   camera.position.lerp(new THREE.Vector3(px, 6 + r * 3, pz + 9 + r * 2), Math.min(1, dt * 3));
   camera.lookAt(px, r, pz);
