@@ -1,20 +1,56 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bigger is Better</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #eef4fb; font-family: system-ui, sans-serif; }
-    #hud { position: fixed; top: 12px; left: 12px; z-index: 2; font-size: 16px; color: #222; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 6px 12px; }
-    #hint { position: fixed; bottom: 12px; left: 12px; z-index: 2; font-size: 13px; color: #555; }
-    canvas { display: block; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bigger is Better</title>
+<meta name="claude:search" content="A 3D browser game. Roll a striped beach ball around a sunset beach, picking up shells, umbrellas, sunbathers and whole brick huts, all of which stay stuck to the ball. Grow big enough to flatten the lifeguard tower. A rolling, growing, Katamari-style physics comedy with touch and keyboard controls.">
+<style>
+  :root { --ink:#4a2418; --paper:#fff6e2; --hot:#ff5a4e; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#ffc48a; color:var(--ink);
+    font-family:"Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #top { position:fixed; top:calc(12px + env(safe-area-inset-top)); left:14px; right:14px; display:flex; align-items:flex-start; gap:12px; pointer-events:none; }
+  #size { font-size:38px; line-height:1; font-weight:800; color:var(--paper); text-shadow:0 2px 0 var(--ink); min-width:120px; font-variant-numeric:tabular-nums; }
+  #goal { flex:1; max-width:340px; margin-left:auto; text-align:right; font-size:14px; font-weight:700; color:var(--paper); text-shadow:0 1px 0 var(--ink); }
+  #bar { height:12px; border-radius:6px; background:rgba(74,36,24,.45); margin-top:6px; overflow:hidden; }
+  #fill { height:100%; width:100%; transform-origin:left; transform:scaleX(0); background:var(--hot); }
+  button { font:inherit; color:var(--ink); background:var(--paper); border:0; border-radius:12px; cursor:pointer; min-height:44px; min-width:44px; }
+  button:focus-visible { outline:3px solid var(--hot); outline-offset:2px; }
+  #mute { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); padding:0 14px; font-size:14px; }
+  #toast { position:fixed; left:14px; bottom:calc(20px + env(safe-area-inset-bottom)); max-width:65vw; font-size:19px; font-weight:800; color:var(--paper); text-shadow:0 2px 0 var(--ink); pointer-events:none; transition:opacity .3s; }
+  .say { position:fixed; left:0; top:0; background:var(--paper); padding:4px 10px; border-radius:12px; font-size:14px; font-weight:800; pointer-events:none; white-space:nowrap; opacity:0; }
+  #stick { position:fixed; width:110px; height:110px; margin:-55px; border-radius:50%; border:3px solid rgba(255,246,226,.7); pointer-events:none; display:none; }
+  #knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px; border-radius:50%; background:var(--paper); }
+  .panel { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; pointer-events:none; }
+  .panel[hidden] { display:none; }
+  h1 { margin:0; font-size:clamp(52px,15vw,120px); line-height:.86; font-weight:900; letter-spacing:-.03em; color:var(--paper); text-shadow:0 5px 0 var(--ink); text-wrap:balance; }
+  .panel p { margin:18px 0; font-size:17px; font-weight:700; max-width:32ch; }
+  .panel button { pointer-events:auto; background:var(--hot); color:#fff; font-size:21px; font-weight:800; padding:14px 34px; }
+  #start { justify-content:space-between; padding-top:16vh; padding-bottom:12vh; }
+  #start p { color:var(--paper); text-shadow:0 1px 0 var(--ink); }
+  #card { background:var(--paper); border-radius:22px; padding:26px; width:min(360px,100%); pointer-events:auto; }
+  #card h2 { margin:0; font-size:32px; line-height:1; }
+  #tally { list-style:none; padding:0; margin:16px 0; font-weight:700; font-size:16px; }
+  #tally li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid rgba(74,36,24,.15); }
+</style>
 </head>
 <body>
-  <div id="hud" aria-live="polite">Size 0.50 · Bricks 0</div>
-  <div id="hint">Arrow keys or WASD to roll. Click the scene first.</div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="game.js"></script>
+<canvas id="game" aria-label="Bigger is Better game view"></canvas>
+<div id="top"><div id="size"></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div></div></div>
+<div id="toast"></div>
+<div id="stick"><div id="knob"></div></div>
+<button id="mute" aria-pressed="false">Sound on</button>
+<section id="start" class="panel">
+  <h1>Bigger is Better</h1>
+  <div><p>Drag to roll. Tap to hop.<br>Keyboard: arrows or WASD, space to hop.</p><button id="go">Roll</button></div>
+</section>
+<section id="done" class="panel" hidden><div id="card">
+  <h2>Beach: flattened</h2><ul id="tally"></ul>
+  <p style="margin:0 0 16px">The snow resort is next. It isn't built yet, so enjoy the wreckage.</p>
+  <button id="keep">Keep rolling</button></div></section>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

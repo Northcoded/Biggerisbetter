@@ -1,29 +1,30 @@
 # Bigger is Better
 
-A browser 3D game about rolling around and getting bigger. Start small, roll into things, and grow.
+Roll a ball. Everything it touches sticks to it, stays visible, and complains. Get big enough and you can roll up the thing blocking the way to the next level.
 
 ## Run it
 
-Open `index.html` in a browser, or serve the folder with any static server:
+    npm install
+    npm run dev      # play while editing (also on your phone, over the local network)
+    npm run build    # one self-contained dist/index.html
 
-    npx serve .
+Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 
-Arrow keys or WASD to roll. Click the scene first so it has focus.
+## How it fits together
 
-## Status
+- `src/levels/` - level data only: what goes where, how big the exit gate is. One file per level.
+- `src/props.js` - every object, with `need` (ball radius in metres before it sticks) and `gain` (how much it adds).
+- `src/main.js` - ball, sticking, growing, reactions, camera, HUD.
+- `src/bricks.js` - buildings made of individually supported bricks that collapse when undermined.
+- `src/world.js` - light, sky, sea, sand trails, particles. Beach-specific for now.
+- `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 
-Prototype. Current scope:
-- Ball physics and growth from absorbed bricks
-- Four brick buildings to roll into
-- Size and brick counter HUD
+Physics is custom rather than a general engine: a rolling ball, sticking and stacked bricks are simple enough to do directly, and cheap enough for a phone.
 
-Planned:
-- Beach to snow resort to ocean to town to space, in a fixed order
-- Size gates to unlock each level, then free roam
-- Buildings that collapse brick by brick
-- Reactions from people and objects, with subtle voices
-- Stripes on the ball that fade to white as it turns into a snowball
+## Levels, in order
 
-## Stack
-
-Three.js (r128, loaded from cdnjs). No build step.
+1. Beach (playable)
+2. Snow resort
+3. Ocean, as a fish
+4. Town
+5. Space

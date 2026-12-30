@@ -1,0 +1,88 @@
+// Buildings made of individual bricks. Each brick is held up by the ones under it; take those and it falls.
+import * as THREE from 'three';
+const BW = 0.62, BH = 0.31, BD = 0.31;
+const REST = 0, WAIT = 1, FALL = 2, LOOSE = 3, STUCK = 4, GONE = 5;
+export const BRICK = { need: 1.25, gain: 0.016, h: BH };
+
+export function createBricks(scene, huts, L) {
+  const list = [], hutsOut = [];
+  for (const h of huts) {
+    const H = { ...h, bricks: [], dirty: false, top: h.rows * BH, left: 0 };
+    const nx = Math.round(h.w / BW), nz = Math.round((h.d - BD * 2) / BW), hw = nx * BW / 2, hd = nz * BW / 2 + BD / 2, base = new THREE.Color(h.color);
+    for (let row = 0; row < h.rows; row++) {
+      const off = row % 2 ? BW / 2 : 0;
+      const add = (x, z, turn) => {
+        if (z > 0 && !turn && Math.abs(x) < 0.7 && row < 6) return; // doorway
+        list.push(null); const b = { H, row, x: h.x + x, y: BH / 2 + row * BH, z: h.z + z, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn ? Math.PI / 2 : 0), st: REST, i: list.length - 1, vx: 0, vy: 0, vz: 0, turn };
+        b.color = base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.12); if (row === h.rows - 1 || row === 0) b.color.lerp(new THREE.Color(0xfff6e2), 0.75);
+        list[b.i] = b; H.bricks.push(b);
+      };
+      for (let k = 0; k < nx + (off ? 1 : 0); k++) { const x = -hw + BW / 2 + k * BW - off; for (const s of [-1, 1]) add(x, s * hd, false); }
+      for (let k = 0; k < nz + (off ? 1 : 0); k++) { const z = -hd + BD / 2 + BW / 2 + k * BW - off; for (const s of [-1, 1]) add(s * (hw - BD / 2), z, true); }
+    }
+    H.total = H.left = H.bricks.length;
+    for (const b of H.bricks) b.sup = b.row ? H.bricks.filter(o => o.row === b.row - 1 && Math.abs(o.x - b.x) < BW * 0.95 && Math.abs(o.z - b.z) < BW * 0.95) : null;
+    for (const b of H.bricks) if (b.sup && !b.sup.length) b.sup = null; // lintels over the door hold themselves
+    H.hw = hw; H.hd = hd + BD / 2; hutsOut.push(H);
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(BW * 0.96, BH * 0.94, BD * 0.96), new THREE.MeshLambertMaterial(), list.length);
+  mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const put = b => mesh.setMatrixAt(b.i, m.compose(p.set(b.x, b.y, b.z), b.q, one));
+  for (const b of list) { put(b); mesh.setColorAt(b.i, b.color); }
+  const stuck = [];
+
+  function leave(b) { if (b.st === REST || b.st === WAIT) { b.H.left--; b.H.dirty = true; } }
+  // ball: {x,y,z,r,vx,vz}; api: {take(b), knock()}
+  function update(dt, ball, api) {
+    let any = false;
+    const can = ball.r >= BRICK.need;
+    for (const H of hutsOut) {
+      const near = Math.abs(ball.x - H.x) < H.hw + ball.r + 14 && Math.abs(ball.z - H.z) < H.hd + ball.r + 14;
+      if (!near && !H.busy && !H.dirty) continue;
+      H.busy = false;
+      for (const b of H.bricks) {
+        if (b.st >= STUCK) continue;
+        if (b.st === WAIT) { H.busy = true; if ((b.t -= dt) <= 0) { leave(b); b.st = FALL; b.vx = (Math.random() - 0.5) * 1.6; b.vz = (Math.random() - 0.5) * 1.6; b.vy = 0; } }
+        else if (b.st === FALL) {
+          H.busy = any = true; b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+          // Keep debris on the beach, where the ball can get at it.
+          if (b.z < L.wall + 0.6) { b.z = L.wall + 0.6; b.vz = Math.abs(b.vz) * 0.5; } if (Math.abs(b.x) > L.half - 0.6) { b.x = Math.sign(b.x) * (L.half - 0.6); b.vx *= -0.5; }
+          const sp = Math.hypot(b.vx, b.vz) + 1; b.q.premultiply(dq.setFromAxisAngle(ax.set(b.vz + 0.3, 0.2, -b.vx).normalize(), sp * dt * 2.2));
+          if (b.y < BH / 2) { b.y = BH / 2; if (b.vy < -2.5) { b.vy *= -0.32; b.vx *= 0.6; b.vz *= 0.6; } else { b.st = LOOSE; } api.land(b); }
+          put(b);
+        }
+        if (!can) continue;
+        const dx = b.x - ball.x, dy = b.y - ball.y, dz = b.z - ball.z, d2 = dx * dx + dy * dy + dz * dz, R = ball.r + 0.2;
+        const low = b.y < ball.r && dx * dx + dz * dz < Math.max(ball.r * 0.72, Math.sqrt(Math.max(0, ball.r ** 2 - (ball.r - Math.min(ball.r, b.y + BH / 2)) ** 2)) + 0.15) ** 2;
+        if (d2 < R * R || (low && ball.y < ball.r * 1.4)) { leave(b); b.st = STUCK; stuck.push(b); api.take(b); }
+        else if (b.st === REST && d2 < (R + 0.45) ** 2 && Math.hypot(ball.vx, ball.vz) > 2 && Math.random() < 0.25) { // knocked flying
+          leave(b); b.st = FALL; const k = 0.7 + Math.random() * 0.8; b.vx = ball.vx * k; b.vz = ball.vz * k; b.vy = 2 + Math.random() * 4; any = true;
+        }
+      }
+      if (H.dirty) {
+        H.dirty = false; let fell = 0;
+        for (const b of H.bricks) if (b.st === REST && b.sup && !b.sup.some(o => o.st === REST)) { b.st = WAIT; b.t = 0.03 + Math.random() * 0.1; fell++; }
+        if (fell) { H.busy = true; H.dirty = true; if (fell > 3) api.crumble(H, fell); }
+      }
+      if (H.roof && !H.roofDown && H.left < H.total * 0.72) { H.roofDown = true; api.roof(H.roof); }
+    }
+    return any;
+  }
+  // Push a too-small ball out of the walls.
+  function block(ball) {
+    if (ball.r >= BRICK.need) return false; let hit = false;
+    for (const H of hutsOut) {
+      if (H.left < H.total * 0.5) continue;
+      const nx = Math.max(H.x - H.hw, Math.min(ball.x, H.x + H.hw)), nz = Math.max(H.z - H.hd, Math.min(ball.z, H.z + H.hd));
+      let dx = ball.x - nx, dz = ball.z - nz; const d = Math.hypot(dx, dz);
+      if (d >= ball.r) continue; hit = true;
+      if (d < 1e-4) { ball.z = H.z + H.hd + ball.r; ball.vz = Math.abs(ball.vz) * 0.4; continue; }
+      dx /= d; dz /= d; ball.x = nx + dx * ball.r; ball.z = nz + dz * ball.r;
+      const v = ball.vx * dx + ball.vz * dz; if (v < 0) { ball.vx -= 1.45 * v * dx; ball.vz -= 1.45 * v * dz; }
+    }
+    return hit;
+  }
+  return { material: mesh.material, huts: hutsOut, stuck, list, update, block, BD,
+    setMatrix: (b, mat) => mesh.setMatrixAt(b.i, mat), hide(b) { b.st = GONE; mesh.setMatrixAt(b.i, zero); }, flush() { mesh.instanceMatrix.needsUpdate = true; } };
+}
