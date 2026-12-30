@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PROPS, part, build, setSurf, surfOf } from './props.js';
-import { surface, createPost, INK, SCAN, CLAY } from './look.js';
+import { surface, createPost } from './look.js';
 import { MATERIALS } from './materials.js';
 import { createPeople } from './people.js';
 import { createCloth } from './cloth.js';
@@ -18,17 +18,21 @@ const L = beach(rng), MAX_BRICKS = 420;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let pixel = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(pixel);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = CLAY ? THREE.VSMShadowMap : THREE.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
 const world = createWorld(scene, L), bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
 
 // ---------- Ball
 const COL = [0xff4438, 0xfff6e2, 0xffc21f, 0xfff6e2, 0x149fd8, 0xfff6e2], SEG = 36;
-const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), INK ? surface({ vertexColors: true }) : CLAY ? surface({ vertexColors: true }) : new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.18 }));
+const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.18 }));
 { const g = ballMesh.geometry, p = g.attributes.position, c = g.attributes.color, k = new THREE.Color();
   for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
     k.set(Math.abs(y) > 0.965 ? 0xfff6e2 : COL[Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI * 2) * 6) % 6]); for (let j = 0; j < 3; j++) k.toArray(c.array, (i + j) * 3); }
-  g.setAttribute('normal', p.clone()); }
+  // Inflated panels with a welded seam between them, and a valve.
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.abs(Math.sin((Math.atan2(z, x) + Math.PI) * 3)), k = Math.abs(y) > 0.965 ? 0.985 : 0.965 + 0.035 * Math.pow(Math.min(1, s * Math.sqrt(1 - y * y) * 2.2), 0.45); p.setXYZ(i, x * k, y * k, z * k); const f = 0.62 + 0.38 * Math.min(1, s * 9 * Math.sqrt(1 - y * y) + (Math.abs(y) > 0.965 ? 1 : 0)); for (let j = 0; j < 3; j++) c.array[i * 3 + j] *= f; }
+  const soft = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 2000)).join(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B.cross(C); for (let j = 0; j < 3; j++) { const k = key(i + j); (soft.get(k) || soft.set(k, new THREE.Vector3()).get(k)).add(B); } }
+  const n = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) A.copy(soft.get(key(i))).normalize().toArray(n, i * 3); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
 ballMesh.castShadow = ballMesh.receiveShadow = true; scene.add(ballMesh);
 const ball = { x: L.start[0], y: L.start_r, z: L.start[1], r: L.start_r, grown: L.start_r ** 3, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(0.35, 0, 0.2, 0.9).normalize(), squash: 0, lift: 0, air: false };
 
@@ -49,12 +53,12 @@ function dissolve(m) {
   return m;
 }
 const mat = surface({ vertexColors: true, side: THREE.DoubleSide }), ents = [], meshes = {}, colour = new THREE.Color();
-const inst = (geo, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
+const inst = (geo, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = geo.boundingBox ? geo.boundingBox.max.y - geo.boundingBox.min.y > 0.16 : true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
 const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), eu = new THREE.Euler();
 for (const h of bricks.huts) L.props.push({ type: 'roof', x: h.x, z: h.z, yaw: 0, up: h.top, hut: h });
 for (const type in PROPS) {
   const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length) continue;
-  setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed/.test(type);
+  setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed|car$|phone|horse|picnic|mono/.test(type);
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
   all.forEach((p, i) => {
     const s = type === 'roof' ? p.hut.w / 4.4 : fixed ? 1 : 0.88 + rng() * 0.28, tint = new THREE.Color(T.tints[Math.floor(rng() * T.tints.length)]);
@@ -75,7 +79,7 @@ const cloth = createCloth(scene, dissolve(surface({ vertexColors: true, side: TH
 for (const line of ents.filter(e => e.towels)) line.towels = line.towels.map(t => { // washing on the line
   const tint = PROPS.towel.tints[(t.k + line.i * 2) % 4], e = { T: PROPS.towel, mesh: null, tint: new THREE.Color(tint), x: t.x, z: t.z, y: 1.1, hy: 0.85, h: 1.7, half: [0.45, 0.85, 0.05], long: 0.85, thin: 0.03, s: 1, yaw: 0, q: new THREE.Quaternion(), st: 'hang', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: 'Somebody’s good towel', need: 0.62, gain: 0.02, foot: 0.4, phase: rng() * 9, scene: 'laundry', heat: 0, burn: 0, char: 0, fit: 1 };
   e.cloth = cloth.add(tint, (x, y, v) => v.set(t.x + x * 0.95, 1.98 - y * 1.7, t.z + 0.02)); ents.push(e); return e; });
-const FLAMMABLE = ents.filter(e => e.T?.mat), burning = new Set(), CHAR = new THREE.Color(0x241c1a); let fireT = 0, ballHot = 0, smokeT = 0;
+const FLAMMABLE = ents.filter(e => e.T?.mat), burning = new Set(), CHAR = new THREE.Color(0x4d423e); let fireT = 0, ballHot = 0, smokeT = 0;
 function ignite(e) {
   const M = MATERIALS[e.T?.mat]; if (!M || e.burn > 0 || e.char >= 1 || e.st === 'hidden' || burning.size > 60) return;
   e.burn = e.fuel = M.fuel * (0.8 + Math.random() * 0.4) * Math.min(1.6, 0.6 + e.long * 0.3); burning.add(e); sfx.whoosh();
@@ -100,7 +104,7 @@ function tickFire(dt) {
   if (spread) for (const e of ents) if (e.eternal && e.st === 'stuck' && !wet) for (const o of stuck) if (o.T?.mat && o.char < 1 && !o.burn && Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) < 1.1 + ball.r * 0.3) { o.heat += 40; if (o.heat > MATERIALS[o.T.mat].ignite) ignite(o); }
   if (smokeT <= 0) smokeT = 0.12; if (hissed) { sfx.steam(); if (ballHot === 0) for (const e of stuck) if (e.eternal) e.eternal = false; }
 }
-function recolour(e) { if (e.cloth) cloth.paint(e.cloth, e.char); if (e.mesh) { e.mesh.setColorAt(e.i, colour.copy(e.tint).lerp(CHAR, e.char)); e.mesh.instanceColor.needsUpdate = true; } }
+function recolour(e) { if (e.cloth) cloth.paint(e.cloth, e.char); if (e.mesh) { e.mesh.setColorAt(e.i, colour.copy(e.tint).lerp(CHAR, e.char * 0.9)); e.mesh.instanceColor.needsUpdate = true; } }
 function drawFire(dt) {
   fire.begin(dt);
   for (const e of ents) if (e.eternal && e.st !== 'hidden') fire.flame(e.x, e.y + e.hy * 0.9, e.z, 0.5, e.phase);
@@ -114,7 +118,7 @@ const rockets = [];
 function fireworks(e) { if (e.boomed) return; e.boomed = true; for (let i = 0; i < 16; i++) rockets.push({ t: 0.2 + i * 0.32 + Math.random() * 0.2, e }); finishScene('fireworks'); }
 function tickRockets(dt) {
   for (let i = rockets.length - 1; i >= 0; i--) { const k = rockets[i]; if ((k.t -= dt) > 0) continue; rockets.splice(i, 1);
-    const c = [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0x7dff8a][Math.random() * 5 | 0]; world.burst(ball.x + (Math.random() - 0.5) * (6 + ball.r * 5), 2.5 + ball.r + Math.random() * (2 + ball.r * 1.5), ball.z - 2 - Math.random() * (4 + ball.r * 3), 0.07 + ball.r * 0.035, 6 + ball.r * 2.2, c); sfx.rocket(); shake = Math.max(shake, 0.25); }
+    const c = [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0x7dff8a][Math.random() * 5 | 0]; world.burst(ball.x + (Math.random() - 0.5) * (6 + ball.r * 5), 2.5 + ball.r + Math.random() * (2 + ball.r * 1.5), ball.z - 2 - Math.random() * (4 + ball.r * 3), 0.035 + ball.r * 0.016, 6 + ball.r * 2.2, c); sfx.rocket(); shake = Math.max(shake, 0.25); }
 }
 
 // ---------- Speech bubbles
@@ -252,7 +256,7 @@ function moveEnts(dt) {
     if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Contact
-    const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.72) : touch, gap = ball.y - r;
+    const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.86) : touch, gap = ball.y - r;
     if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy && e.y - e.hy < ball.y + r) {
       if (r >= e.need) { if (e === tower) startTopple(); else take(e); continue; }
       if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
@@ -346,9 +350,11 @@ let last = performance.now(), acc = 0, slow = 0; const STEP = 1 / 60;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; slowmo = Math.max(0, slowmo - dt); acc += dt * (topple ? 0.62 : slowmo > 0 ? 0.35 : 1); while (acc >= STEP) { step(STEP); acc -= STEP; }
   draw(Math.max(dt, 0.001)); slow = slow * 0.97 + dt * 0.03;
-  if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
+  if (slow > 0.024 && post.level > 0) { post.set(post.level - 1); slow = 0.014; }
+  else if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   requestAnimationFrame(loop);
 }
 for (const e of ents) e.far = false;
-window.game = { camera, look, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
+window.game = { camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
 requestAnimationFrame(loop);
+$('go').textContent = 'Roll'; $('go').disabled = false;

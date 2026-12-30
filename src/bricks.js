@@ -56,7 +56,7 @@ export function createBricks(scene, huts, L) {
         }
         if (!can) continue;
         const dx = b.x - ball.x, dy = b.y - ball.y, dz = b.z - ball.z, d2 = dx * dx + dy * dy + dz * dz, R = ball.r + 0.2;
-        const low = b.y < ball.r && dx * dx + dz * dz < Math.max(ball.r * 0.72, Math.sqrt(Math.max(0, ball.r ** 2 - (ball.r - Math.min(ball.r, b.y + BH / 2)) ** 2)) + 0.15) ** 2;
+        const low = b.y < ball.r && dx * dx + dz * dz < Math.max(ball.r * 0.86, Math.sqrt(Math.max(0, ball.r ** 2 - (ball.r - Math.min(ball.r, b.y + BH / 2)) ** 2)) + 0.15) ** 2;
         if (d2 < R * R || (low && ball.y < ball.r * 1.4)) { leave(b); b.st = STUCK; stuck.push(b); api.take(b); }
         else if (b.st === REST && d2 < (R + 0.45) ** 2 && Math.hypot(ball.vx, ball.vz) > 2 && Math.random() < 0.25) { // knocked flying
           leave(b); b.st = FALL; const k = 0.7 + Math.random() * 0.8; b.vx = ball.vx * k; b.vz = ball.vz * k; b.vy = 2 + Math.random() * 4; any = true;

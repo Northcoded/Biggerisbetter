@@ -10,11 +10,11 @@ export function createCloth(scene, material) {
   const base = material.onBeforeCompile; // crisp stripes, drawn per pixel
   material.onBeforeCompile = sh => {
     base(sh); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float row; varying float vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = row;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRow;').replace('#include <color_fragment>', 'float lum = max(vColor.r, max(vColor.g, vColor.b)); diffuseColor.rgb = mix(vColor.rgb, vec3(1., .92, .76) * smoothstep(.05, .75, lum), step(.5, fract(vRow * 4.5)));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRow;').replace('#include <color_fragment>', 'float lum = max(vColor.r, max(vColor.g, vColor.b)); diffuseColor.rgb = diffuse * mix(vColor.rgb, vec3(1., .92, .76) * smoothstep(.05, .75, lum), step(.5, fract(vRow * 4.5)));');
   };
    g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
-  const list = [], free = Array.from({ length: MAX }, (_, i) => MAX - 1 - i), springs = [], v = new THREE.Vector3(), a = new THREE.Color(), char = new THREE.Color(0x241c1a);
+  const list = [], free = Array.from({ length: MAX }, (_, i) => MAX - 1 - i), springs = [], v = new THREE.Vector3(), a = new THREE.Color(), char = new THREE.Color(0x4d423e);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 1) springs.push([i, i + 1, DX]); if (y < H - 1) springs.push([i, i + W, DY]); if (x < W - 1 && y < H - 1) springs.push([i, i + W + 1, Math.hypot(DX, DY)]); if (y < H - 2) springs.push([i, i + W * 2, DY * 2]); }
 
   function paint(c, burnt = 0) {
