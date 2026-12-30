@@ -15,7 +15,7 @@ export function startAudio() {
   if (ctx) { ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8;
-  master.connect(ctx.destination);
+  const squeeze = ctx.createDynamicsCompressor(); master.connect(squeeze).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   loadClips();
@@ -32,11 +32,19 @@ function env(peak, t, dur) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.03);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur); return g;
 }
-export function pop(r) {
-  if (!ctx || ctx.currentTime - lastPop < 0.035) return;
-  const t = lastPop = ctx.currentTime, o = ctx.createOscillator(), g = env(0.09, t, 0.14), f = 720 / Math.sqrt(1 + r * 2) * (0.9 + Math.random() * 0.25);
-  o.frequency.setValueAtTime(f * 0.7, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.09);
-  o.connect(g).connect(master); o.start(t); o.stop(t + 0.16);
+// A pluck that climbs a scale as the streak builds, with a wet little snap on the front and some weight under big things.
+const SCALE = [0, 2, 4, 7, 9];
+export function pop(r, streak = 0, weight = 0) {
+  if (!ctx || ctx.currentTime - lastPop < 0.04) return;
+  const t = lastPop = ctx.currentTime, n = Math.min(19, streak), f = 300 / Math.pow(1 + r, 0.35) * Math.pow(2, (SCALE[n % 5] + 12 * Math.floor(n / 5)) / 12);
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * 0.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.035); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.17, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g).connect(master); o.start(t); o.stop(t + 0.22);
+  const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), k = ctx.createGain(); s.buffer = noise; b.type = 'bandpass'; b.frequency.value = 1900; b.Q.value = 1.2; k.gain.setValueAtTime(0.12, t); k.gain.exponentialRampToValueAtTime(0.0001, t + 0.045); s.connect(b).connect(k).connect(master); s.start(t, Math.random()); s.stop(t + 0.05);
+  if (weight > 0.02) tone('sine', 150, 48, 0.2, Math.min(0.32, 0.1 + weight * 2.5));
+}
+// Growth spurt: a rubbery inflate, then a chord that sits higher each time.
+export function spurt(i) {
+  hiss('bandpass', 260, 2600, 0.4, 0.2); tone('sine', 70, 230, 0.32, 0.3); tone('sine', 120, 36, 0.5, 0.42, 0.26);
+  const root = 196 * Math.pow(2, i / 12); [1, 1.25, 1.5, 2].forEach((k, j) => tone('triangle', root * k, root * k, 0.75, 0.085, 0.24 + j * 0.035));
 }
 export function crunch(v = 1) {
   if (!ctx || ctx.currentTime - lastCrunch < 0.06) return;

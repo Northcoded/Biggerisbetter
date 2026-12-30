@@ -22,6 +22,13 @@
   button:focus-visible { outline:3px solid var(--hot); outline-offset:2px; }
   #mute { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); padding:0 14px; font-size:14px; }
   #toast { position:fixed; left:14px; bottom:calc(20px + env(safe-area-inset-bottom)); max-width:65vw; font-size:19px; font-weight:800; color:var(--paper); text-shadow:0 2px 0 var(--ink); pointer-events:none; transition:opacity .3s; }
+  #stage { position:fixed; left:50%; top:24%; width:88vw; transform:translate(-50%,-50%); text-align:center; font-size:clamp(30px,8.5vw,58px); line-height:1; font-weight:900; color:#ffc21f; text-shadow:0 3px 0 var(--ink), 0 -1px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink); pointer-events:none; opacity:0; text-wrap:balance; }
+  #stage.on { animation:stage 2.1s both; } #size { transform-origin:left center; } #size.jump { animation:jump .6s; }
+  #combo { position:fixed; left:14px; bottom:calc(62px + env(safe-area-inset-bottom)); font-size:24px; font-weight:900; color:#ff7a5c; text-shadow:0 2px 0 var(--ink); pointer-events:none; opacity:0; transform-origin:left bottom; transform:scale(var(--k,1)); }
+  #combo.hit { animation:hit .18s; }
+  @keyframes stage { 0% { opacity:0; transform:translate(-50%,-50%) scale(.3); } 12% { opacity:1; transform:translate(-50%,-50%) scale(1.16); } 20%,75% { opacity:1; transform:translate(-50%,-50%) scale(1); } 100% { opacity:0; transform:translate(-50%,-62%) scale(1); } }
+  @keyframes jump { 25% { transform:scale(1.6); color:#ffc21f; } } @keyframes hit { 40% { transform:scale(calc(var(--k,1) * 1.22)); } }
+  @media (prefers-reduced-motion:reduce) { #size.jump, #combo.hit { animation:none; } }
   #toast.big { font-size:26px; line-height:1.05; color:#ffc21f; }
   .say { position:fixed; left:0; top:0; background:var(--paper); padding:4px 10px; border-radius:12px; font-size:14px; font-weight:800; pointer-events:none; white-space:nowrap; opacity:0; }
   #stick { position:fixed; width:110px; height:110px; margin:-55px; border-radius:50%; border:3px solid rgba(255,246,226,.7); pointer-events:none; display:none; }
@@ -43,7 +50,7 @@
 <body>
 <canvas id="game" aria-label="Bigger is Better game view"></canvas>
 <div id="top"><div><div id="size"></div><div id="scenes"></div></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div></div></div>
-<div id="toast"></div>
+<div id="stage" aria-live="polite"></div><div id="combo"></div><div id="toast"></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="mute" aria-pressed="false">Sound on</button>
 <section id="start" class="panel">

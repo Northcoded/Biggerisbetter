@@ -34,7 +34,7 @@ const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2,
   for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1).sub(A); C.fromBufferAttribute(p, i + 2).sub(A); B.cross(C); for (let j = 0; j < 3; j++) { const k = key(i + j); (soft.get(k) || soft.set(k, new THREE.Vector3()).get(k)).add(B); } }
   const n = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) A.copy(soft.get(key(i))).normalize().toArray(n, i * 3); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
 ballMesh.castShadow = ballMesh.receiveShadow = true; scene.add(ballMesh);
-const ball = { x: L.start[0], y: L.start_r, z: L.start[1], r: L.start_r, grown: L.start_r ** 3, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(0.35, 0, 0.2, 0.9).normalize(), squash: 0, lift: 0, air: false, gnd: 0, punch: 0 };
+const ball = { x: L.start[0], y: L.start_r, z: L.start[1], r: L.start_r, grown: L.start_r ** 3, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(0.35, 0, 0.2, 0.9).normalize(), squash: 0, lift: 0, pulse: 0, pulseV: 0, rush: 0, air: false, gnd: 0, punch: 0 };
 
 // ---------- Objects
 const post = createPost(renderer, scene, camera);
@@ -53,7 +53,7 @@ function dissolve(m) {
   return m;
 }
 // Pacing: the shells-and-buckets stage should be over in seconds, so small things count for more and people-sized things unlock early.
-const sooner = n => (n < 0.31 ? n : n < 1.2 ? Math.max(0.3, n * 0.76) : n * 0.93), boost = (n, g) => g * (n < 0.45 ? 1.9 : n < 0.65 ? 1.6 : n < 0.96 ? 1.25 : 0.85);
+const sooner = n => (n < 0.31 ? n : n < 1.2 ? Math.max(0.3, n * 0.76) : n * 0.93), boost = (n, g) => g * (n < 0.45 ? 1.45 : n < 0.65 ? 1.0 : n < 0.96 ? 0.62 : 0.5);
 const mat = surface({ vertexColors: true, side: THREE.DoubleSide }), ents = [], meshes = {}, colour = new THREE.Color();
 const inst = (geo, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = geo.boundingBox ? geo.boundingBox.max.y - geo.boundingBox.min.y > 0.16 : true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
 const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), eu = new THREE.Euler();
@@ -138,7 +138,21 @@ function attach(e) {
   v1.set(e.x - ball.x, e.y - ball.y, e.z - ball.z); e.d = v1.length() || 1; v1.divideScalar(e.d);
   q1.copy(ball.q).invert(); e.dir = v1.clone().applyQuaternion(q1); e.lq = q1.clone().multiply(e.q);
 }
-function grow(g) { ball.grown += g; ball.squash = Math.min(0.12, ball.squash + 0.02); }
+// Every pickup kicks the whole ball outward like jelly; quick ones in a row climb a scale and count for more.
+let combo = 0, comboT = 0, stage = 0, spurtT = 0;
+function grow(g, small) {
+  g *= 1 + Math.min(0.3, combo * 0.01); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
+  if (!small) { combo++; comboT = 1.3; }
+}
+// The camera holds still while you swell, then a growth spurt throws it back and a new size of thing is on the menu.
+function spurt(text) {
+  const was = ball.r; ball.grown = Math.max(ball.grown, (was * 1.06) ** 3); ball.pulseV += 3.4; ball.rush = 1; spurtT = 1; slowmo = 0.16; shake = Math.max(shake, 0.4); sfx.spurt(stage);
+  $('stage').textContent = text; $('stage').classList.remove('on'); void $('stage').offsetWidth; $('stage').classList.add('on'); $('size').classList.remove('jump'); void $('size').offsetWidth; $('size').classList.add('jump');
+  world.puff(ball.x, ball.r * 0.4, ball.z, 34, 0.07 + was * 0.07, 4 + was * 4, [0xffffff, 0xffe9b8, 0xffc21f]); if (ball.z < L.sea && ball.z > L.wall) sand.ripple(ball.x, ball.z, Math.min(0.8, 0.08 + was * 0.18), 8 + was * 3, was * 7 + 2);
+  for (const e of ents) { // whatever just became edible jumps out of its skin
+    if (!/idle|flee|lie/.test(e.st) || e.rally || e.sea || e.T?.sea || e.need > ball.r * 1.12 || e.need < (L.stages[stage - 2]?.[0] || 0) || PLANTED.has(e.T) || e.hut !== undefined) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d > was * 9 + 5) continue;
+    e.base = e.st; e.st = 'fall'; e.vy = 3 + Math.random() * 1.8; e.wob = 1; e.wt = 0; }
+}
 // Scenes: enough of one gets rolled up and it is logged as a complaint.
 let complaints = 0; const SCENES = L.scenes, SCENE_N = Object.keys(SCENES).length;
 function finishScene(id) { const s = SCENES[id]; if (!s || s.done) return; s.done = true; complaints++; toast(s.title); toastT = 3; $('toast').classList.add('big'); sfx.fanfare(); }
@@ -151,7 +165,7 @@ function clothOn(e) { // a towel stops being a board and becomes a towel
 }
 function take(e) {
   if (e.st !== 'stuck' && e.gy) e.y += e.gy;
-  attach(e); e.st = 'stuck'; e.fit = 1; grow(e.gain); sfx.pop(ball.r);
+  attach(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); grow(e.gain); sfx.pop(ball.r, combo, e.gain / ball.grown);
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
   if (e.T === PROPS.towel) clothOn(e);
@@ -165,7 +179,7 @@ function take(e) {
   if (e === tower) { towerDown = true; shake = 0.9; sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 60, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
 }
 const brickApi = {
-  take(b) { attach(b); grow(BRICK.gain); sfx.crunch(0.8); tally.Bricks = (tally.Bricks || 0) + 1; if (Math.random() < 0.15) world.puff(b.x, b.y, b.z, 2, 0.14, 3, [b.H.color, 0xffe9cf]); if (bricks.stuck.length > MAX_BRICKS) bricks.hide(bricks.stuck.shift()); },
+  take(b) { attach(b); grow(BRICK.gain, true); sfx.crunch(0.8); tally.Bricks = (tally.Bricks || 0) + 1; if (Math.random() < 0.15) world.puff(b.x, b.y, b.z, 2, 0.14, 3, [b.H.color, 0xffe9cf]); if (bricks.stuck.length > MAX_BRICKS) bricks.hide(bricks.stuck.shift()); },
   ground: (x, z) => sand.height(x, z),
   land(b) { if (b.hit > 3) sand.dent(b.x, b.z, 0.3, Math.min(0.09, b.hit * 0.009)); if (Math.random() < 0.1) { sfx.crunch(0.5); world.puff(b.x, 0.1, b.z, 2, 0.13, 2, [0xffe9cf]); } },
   crumble(H, n) { world.cloud(H.x + (Math.random() - 0.5) * H.w, 0.4, H.z + (Math.random() - 0.5) * H.d, Math.min(14, 3 + n / 3), 0.55, 4, [0xffe9cf, H.color, 0xf3d3b0], 0.8); sfx.crunch(1); shake = Math.max(shake, Math.min(0.4, n * 0.02)); },
@@ -191,7 +205,7 @@ function tickTopple(dt) {
 }
 
 function moveBall(dt) {
-  const i = input.read(), r = ball.r, top = 4.8 + r * 2.7, playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  const i = input.read(), r = ball.r, top = (4.8 + r * 2.7) * (1 + ball.rush * 0.45), playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   const wet = ball.z > L.sea ? 0.55 : 1, k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * (ball.air ? 0.3 : 1));
   if (ball.z > L.sea && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = ball.z > L.sea;
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
@@ -289,9 +303,11 @@ function moveEnts(dt) {
     const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
     if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
+    // Close enough and small enough: it gets sucked in.
+    if (r >= e.need && !e.T?.flat && e !== tower && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall') && d < r * 1.45 + e.foot && !ball.air) { const pull = (2.5 + r * 3.2) * dt; e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; }
     // Contact
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.86) : touch, gap = ball.y - r;
-    if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy && e.y - e.hy < ball.y + r) {
+    if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r) {
       if (r >= e.need) { if (e === tower) startTopple(); else take(e); continue; }
       if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
         const nx = -dx / d, nz = -dz / d, push = reach + e.foot - d; ball.x += nx * push; ball.z += nz * push;
@@ -310,12 +326,12 @@ function inView(e) {
 }
 function writeEnts(dt) {
   crowd.begin(); frustum.setFromProjectionMatrix(m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const r = ball.r, cy = ball.y + ball.lift; let low = 0;
+  const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift; let low = 0;
   for (const e of ents) {
     if (e.st === 'hidden' && !e.dirty) continue;
     if (e.st === 'stuck') {
-      const fit = Math.min(1, r * 0.85 / e.long); e.fit += (fit - e.fit) * Math.min(1, dt * 5); // giant things squash to fit until you outgrow them
-      const want = r + e.thin * e.fit * 0.55; e.d += (want - e.d) * Math.min(1, dt * 9);
+      const fit = Math.min(1, r * 0.85 / e.long); e.fit += (fit - e.fit) * Math.min(1, dt * 7); // giant things squash to fit until you outgrow them
+      const want = r + e.thin * e.fit * 0.55; e.d += (want - e.d) * Math.min(1, dt * 22);
       v1.copy(e.dir).applyQuaternion(ball.q).multiplyScalar(e.d); e.x = ball.x + v1.x; e.y = cy + v1.y; e.z = ball.z + v1.z; e.q.copy(ball.q).multiply(e.lq);
       if (e.long > r * 0.3) low = Math.max(low, -(e.y - e.thin));
       if (e.person && (e.next -= dt) <= 0 && state === 'play') { // Muffled underneath, clear on top.
@@ -335,7 +351,7 @@ function writeEnts(dt) {
     for (const e of mesh.owners) { if (e.gone || !inView(e)) continue; M.array.set(e.M, n * 16); e.col.toArray(C.array, n++ * 3); }
     mesh.count = n; mesh.visible = n > 0; M.needsUpdate = C.needsUpdate = true;
   }
-  for (const b of bricks.stuck) { b.d += (r + 0.1 - b.d) * Math.min(1, dt * 9); v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
+  for (const b of bricks.stuck) { b.d += (r + 0.1 - b.d) * Math.min(1, dt * 22); v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
   bricks.flush();
   // Lumpy ride: big things underneath lift the ball a little.
   bounce = Math.min(r * 0.14, low * 0.45); ball.lift += (bounce - ball.lift) * Math.min(1, dt * 12);
@@ -344,15 +360,16 @@ function writeEnts(dt) {
 // ---------- Camera and HUD
 const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, cine = 0;
 function placeCam(dt) {
-  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu'; zoom += (ball.r - zoom) * (1 - Math.exp(-dt * 2));
-  const D = (menu ? 5.2 : 2 + zoom * 9 - Math.max(0, zoom - 2.2) * 2.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
+  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8; zoom += (hold - zoom) * (1 - Math.exp(-dt * 3.2));
+  spurtT = Math.max(0, spurtT - dt * 1.6); const fov = 50 + 13 * spurtT * spurtT; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const D = (menu ? 5.2 : 1.5 + zoom * 9.6 - Math.max(0, zoom - 2.2) * 2.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
   look.lerp(film ? v1.set(0, 2.8, L.wall - 2.5) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
   camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(17 * tall, 10, L.wall + 4), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
   camera.lookAt(look);
 }
 function hud(dt) {
-  const cm = ball.r * 200; $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
+  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo) { c.n = combo; c.textContent = combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
   $('goaltext').textContent = !towerDown ? ball.r >= L.goal ? L.goalText + '. Now!' : `${L.goalText} at ${(L.goal * 2).toFixed(1)}\u00a0m` : beaten ? 'Roll free' : 'Tower down! Roll into town';
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
@@ -362,14 +379,17 @@ function step(dt) {
   clock += dt;
   if (state !== 'done') {
     if (topple) tickTopple(dt); moveBall(dt); toss(dt); sand.update(dt); moveEnts(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
-    ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 5);
+    ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 10);
+    while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !topple) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
+    if ((comboT -= dt) <= 0) combo = 0; ball.rush = Math.max(0, ball.rush - dt * 0.7);
+    ball.pulseV += (-ball.pulse * 420 - ball.pulseV * 15) * dt; ball.pulse = Math.min(0.2, ball.pulse + ball.pulseV * dt);
     if (!beaten && towerDown && ball.z < L.finish) finish();
   }
   ball.squash += -ball.squash * Math.min(1, dt * 7);
 }
 function draw(dt) {
   writeEnts(dt); drawFire(dt);
-  const s = ball.squash * Math.cos(clock * 24), r = ball.r; ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
+  const s = ball.squash * Math.cos(clock * 24), r = ball.r * (1 + ball.pulse); ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
