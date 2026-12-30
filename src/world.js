@@ -1,7 +1,7 @@
 // Scenery, light, water, sand trails and particles.
 import * as THREE from 'three';
 import { part, build, setSurf, box } from './props.js';
-import { surface, sandTex } from './look.js';
+import { surface, sandTex, mountainside } from './look.js';
 import { scan } from './models.js';
 
 // Sand with scanned ripples close up and long drifts further out, going dark and glossy where the sea reaches.
@@ -20,14 +20,14 @@ function sandMaterial(L, time) {
 
 export function createWorld(scene, L) {
   scene.fog = new THREE.Fog(0xb9cbdc, 90, 420);
-  const sun = new THREE.DirectionalLight(0xffcf98, 4.6);
+  const sun = new THREE.DirectionalLight(0xffdcb2, 4.5);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   const time = { value: 0 };
   // Sand, with a canvas laid over it that the ball draws its trail into.
   const SW = 100, SD = 52, cz = -6, PX = 10;
-  const sand = new THREE.PlaneGeometry(300, 90, 110, 40), sp = sand.attributes.position, sc = new Float32Array(sp.count * 3), a = new THREE.Color(0xf0d2a0), b = new THREE.Color(0xe6c28c), c = new THREE.Color();
+  const sand = new THREE.PlaneGeometry(300, 90, 110, 40), sp = sand.attributes.position, sc = new Float32Array(sp.count * 3), a = new THREE.Color(0xf2d8ae), b = new THREE.Color(0xe3c7a0), c = new THREE.Color();
   for (let i = 0; i < sp.count; i++) { c.lerpColors(a, b, 0.5 + 0.5 * Math.sin(i * 12.9898) * Math.cos(sp.getX(i) * 0.4 + sp.getY(i) * 0.7)); c.toArray(sc, i * 3); }
   for (let i = 0; i < sp.count; i++) sp.setZ(i, -THREE.MathUtils.clamp((11 - sp.getY(i) - L.sea - 1.5) * 0.3, 0, 4)); sand.computeVertexNormals(); // the sea bed falls away
   sand.setAttribute('color', new THREE.BufferAttribute(sc, 3));
@@ -66,17 +66,16 @@ export function createWorld(scene, L) {
 
   // ---- Sea wall, scanned rocks, pines and the mountains
   const fb = (x, y) => { let s = 0, a = 1, f = 1; for (let o = 0; o < 6; o++) { const n = Math.sin(x * f * 1.7 + Math.sin(y * f * 1.3 + o * 2.1) * 1.4 + o * 5.3) * Math.cos(y * f * 1.9 + Math.sin(x * f * 1.1 + o) * 1.2 + o * 3.7); s += a * (1 - Math.abs(n)); a *= 0.48; f *= 2.07; } return s / 1.9; };
-  { const g = new THREE.PlaneGeometry(520, 150, 230, 70); g.rotateX(-Math.PI / 2); g.translate(0, 0, -150); const p = g.attributes.position, col = new Float32Array(p.count * 3), rockC = new THREE.Color(0x4f4d55), rock2 = new THREE.Color(0x776c68), snow = new THREE.Color(0xf7f6fa), k = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rise = THREE.MathUtils.smoothstep(-z, 78, 150), peak = 0.55 + 0.45 * Math.sin(x * 0.021 + 1.2) * Math.sin(x * 0.047 + 0.3); p.setY(i, rise * (Math.pow(fb(x * 0.017, z * 0.021), 1.7) * 62 * peak + (fb(x * 0.11, z * 0.12) - 0.5) * 9 + 6) - 1.5); }
-    g.computeVertexNormals(); const nn = g.attributes.normal; for (let i = 0; i < p.count; i++) { const h = p.getY(i), up = nn.getY(i), s = THREE.MathUtils.smoothstep(up + h * 0.0035 + Math.sin(i * 7.7) * 0.03, 0.8, 0.92); k.lerpColors(rockC, rock2, 0.5 + 0.5 * Math.sin(h * 0.9 + p.getX(i) * 0.2)).lerp(snow, s).toArray(col, i * 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const m = new THREE.Mesh(g, surface({ vertexColors: true, rough: 0.95 })); g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(p.count).fill(4), 1)); scene.add(m); }
+  { const g = new THREE.PlaneGeometry(560, 170, 280, 96); g.rotateX(-Math.PI / 2); g.translate(0, 0, -150); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), rise = THREE.MathUtils.smoothstep(-z, 78, 150), peak = 0.55 + 0.45 * Math.sin(x * 0.021 + 1.2) * Math.sin(x * 0.047 + 0.3); p.setY(i, rise * (Math.pow(fb(x * 0.016, z * 0.02), 1.55) * 74 * peak + (fb(x * 0.07 + 3, z * 0.08) - 0.5) * 17 + 5) - 1.5); }
+    g.computeVertexNormals(); const m = new THREE.Mesh(g, mountainside()); scene.add(m); }
   const solid = [], wx = 60 - L.gap; setSurf(4);
   const pine = (x, z, s) => { solid.push(part(new THREE.CylinderGeometry(0.12, 0.2, 1.2, 7), 0x6d4630, x, 0.5 * s, z, 0, 0, 0, s, s, s)); for (let t = 0; t < 6; t++) { const R = 1.45 * (1 - t / 6.6), g = new THREE.ConeGeometry(R, 1.15, 22, 2, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const e = (0.58 - p.getY(i)) / 1.15, j = i % 23; const f = 1 + e * 0.32 * (j % 2 ? 1 : -1) * (0.7 + 0.3 * Math.sin(j * 5 + t)); p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); p.setY(i, p.getY(i) - e * (j % 2 ? 0.2 : 0)); } g.computeVertexNormals(); solid.push(part(g, (i => (i % 3 ? 0x24523f : 0xf3f5fa)), x, (1.35 + t * 0.62) * s, z, 0, t, 0, s, s, s)); } };
   for (const s of [-1, 1]) {
     solid.push(part(box(wx, 2.4, 1.6), 0xe6d2b8, s * (L.gap + wx / 2), 1.2, L.wall - 0.8), part(box(wx + 0.2, 0.28, 2.1), 0xf6ead6, s * (L.gap + wx / 2), 2.52, L.wall - 0.8), part(box(1.7, 4.1, 1.7), 0xe6d2b8, s * (L.gap + 0.85), 2.05, L.wall - 0.8), part(box(2.05, 0.26, 2.05), 0xf6ead6, s * (L.gap + 0.85), 4.2, L.wall - 0.8), part(new THREE.SphereGeometry(0.72, 24, 16), 0xf6ead6, s * (L.gap + 0.85), 4.95, L.wall - 0.8));
     for (let i = 0; i < 17; i++) pine(s * (L.gap + 3 + i * 3.1 + Math.sin(i * 7) * 0.8), L.wall - 6 - (i * 5 % 11), 0.85 + (i * 3 % 5) * 0.16);
   }
-  solid.push(part(new THREE.PlaneGeometry(260, 70, 40, 12), 0xf7f6fa, 0, 0.04, L.wall - 37, -Math.PI / 2));
+  solid.push(part(new THREE.PlaneGeometry(260, 70, 40, 12), 0xd3dbe8, 0, 0.04, L.wall - 37, -Math.PI / 2));
   const sm = new THREE.Mesh(build(solid, false), surface({ vertexColors: true, rough: 0.9, side: THREE.DoubleSide })); sm.castShadow = sm.receiveShadow = true; scene.add(sm); setSurf(0);
   // Scanned boulders pile up into headlands either side.
   const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
@@ -116,7 +115,7 @@ export function createWorld(scene, L) {
     for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt; pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
     pts.instanceMatrix.needsUpdate = true;
     { for (let i = 0; i < SM; i++) { const p = smoke[i]; if (p.life <= 0) { sa.setW(i, 0); continue; } p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, dr = 1 - 1.3 * dt; p.vx *= dr; p.vz *= dr; p.x += (p.vx + 0.5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; sa.setXYZW(i, p.x, p.y, p.z, p.s * (0.45 + k * 1.3)); sc2.setXYZW(i, p.r, p.g, p.b, 0.42 * Math.min(1, k * 6) * (1 - k)); } sa.needsUpdate = sc2.needsUpdate = true; }
-    const e = 9 + r * 9, sh = sun.shadow.camera;
+    const e = 9 + r * 13, sh = sun.shadow.camera;
     if (Math.abs(sh.right - e) > e * 0.04) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 160; sh.updateProjectionMatrix(); }
     sun.target.position.set(x, 0, z - r * 2); sun.position.set(x - 40, 34, z - r * 2 + 24);
   }

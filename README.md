@@ -19,7 +19,6 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 - `src/people.js` - builds, hats, faces, poses.
 - `src/cloth.js` - towels and washing: points joined by springs, blown by wind and dragged by the ball.
 - `src/materials.js`, `src/fire.js` - what burns, how easily and for how long (rules adapted from Havoc), and the flames. The sea puts it out.
-- `src/tannoy.js` - the deadpan announcements. Add `src/sounds/tannoy-<key>.mp3` to replace the device voice for a line.
 - `src/look.js` - lighting, the one material everything shares, and post-processing. Steps quality down by itself if frames are slow.
 - `src/models.js`, `src/models/` - scanned objects and sculpted body parts, packed small.
 - `src/world.js` - light, sky, sea, sand trails, particles. Beach-specific for now.

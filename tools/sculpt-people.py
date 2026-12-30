@@ -71,4 +71,39 @@ bake('suit',suit,(-.32,-.36,-.26),(.32,.06,.3),.009,420)
 bake('arm',arm,(-.12,-.7,-.12),(.14,.1,.14),.0055,420,(-.26,.42,0))
 bake('leg',leg,(-.14,-.78,-.14),(.14,.14,.24),.008,380,(-.11,-.12,0))
 for n,f in dict(short=hair_short,bob=hair_bob,bun=hair_bun,afro=hair_afro,tache=tache,sun=sunhat,cap=cap_).items(): bake(n,f,(-.44,.3,-.44),(.44,1.16,.44),.011,520 if n!='afro' else 700,ao=lambda p,f=f:np.minimum(skin(p),f(p)))
+
+# ---- creatures and a sandcastle
+def crab(p):
+    b=sm(.03,ell(p,(0,.13,0),(.2,.075,.145)),ell(p,(0,.15,-.03),(.15,.075,.11)))
+    for i in range(9): a=-1.35+i*.3375; b=su(b,cap(p,(np.sin(a)*.17,.13,np.cos(a)*.115),(np.sin(a)*.215,.135,np.cos(a)*.155),.018,.004),.012)
+    b=b-.0025*np.sin(p[...,0]*75)*np.sin(p[...,2]*68)
+    for s in(-1,1):
+        for i,z in enumerate((-.1,-.045,.012,.062)):
+            r=.33-abs(i-1.5)*.025; k=(s*(r*.72),.2,z*1.6); b=sm(.015,b,cap(p,(s*.15,.12,z),k,.024,.017),cap(p,k,(s*r,.0,z*2.1),.017,.005))
+        e=(s*.25,.15,.17); w=(s*.235,.185,.255); b=sm(.02,b,cap(p,(s*.15,.13,.08),e,.028,.03),cap(p,e,w,.03,.035)); c=sm(.02,ell(p,(s*.215,.205,.315),(.052,.045,.075)),cap(p,(s*.235,.215,.36),(s*.175,.22,.425),.03,.007)); c=su(c,cap(p,(s*.185,.19,.35),(s*.14,.195,.4),.02,.006),.01); b=su(b,c,.02)
+        b=su(b,cap(p,(s*.055,.17,.11),(s*.065,.25,.135),.013,.011),.01)
+    return b
+def gull(p):
+    b=sm(.06,ell(p,(0,.33,-.02),(.105,.105,.2)),ell(p,(0,.35,.1),(.09,.1,.1))); b=sm(.05,b,cap(p,(0,.4,.12),(0,.52,.17),.06,.05),ell(p,(0,.555,.185),(.062,.06,.075))); t=np.maximum(np.maximum(np.abs(p[...,1]-.335-.12*(-.2-p[...,2]))-.014,np.abs(p[...,0])-.05-.25*(-.15-p[...,2])),np.maximum(-.4-p[...,2],p[...,2]+.1)); return su(b,t,.03)
+def gullwing(p):
+    r=None
+    for s in(-1,1):
+        w=ell(p,(s*.105,.37,-.04),(.028,.085,.17)); w=sm(.02,w,cap(p,(s*.09,.36,-.12),(s*.03,.37,-.38),.032,.008)); w=w-.003*np.sin((p[...,1]*1.4+p[...,2]*.5)*95); r=w if r is None else np.minimum(r,w)
+    return r
+def box(p,c,h,r=.01): q=np.abs(p-np.array(c))-np.array(h)+r; return L(np.maximum(q,0))+np.minimum(q.max(-1),0)-r
+def cyly(p,c,r,h,tp=0):
+    d=np.sqrt((p[...,0]-c[0])**2+(p[...,2]-c[2])**2)-(r-tp*(p[...,1]-c[1])/h); return np.maximum(d,np.abs(p[...,1]-c[1])-h)
+def castle(p):
+    crn=lambda d,x,y,top,n: np.where(p[...,1]>top,np.maximum(d,-np.cos(np.arctan2(p[...,0]-x,p[...,2]-y)*n)*.02-.0),d)
+    b=box(p,(0,.17,0),(.4,.2,.4),.02); b=np.maximum(b,-box(p,(0,.42,0),(.33,.15,.33),.01)); m=np.where(p[...,1]>.31,np.sin(p[...,0]*42)*np.sin(p[...,2]*42+1.57*0)*0+np.maximum(np.sin(p[...,0]*40),0)*0,0)
+    wall=np.maximum(np.abs(p[...,0]),np.abs(p[...,2])); run=np.where(np.abs(p[...,0])>np.abs(p[...,2]),p[...,2],p[...,0]); b=np.where(p[...,1]>.315,np.maximum(b,np.sin(run*48)*.018),b)
+    for x in(-.38,.38):
+        for z in(-.38,.38): t=cyly(p,(x,.29,z),.15,.31,.018); t=su(t,cyly(p,(x,.56,z),.155,.05),.02); t=np.maximum(t,-cyly(p,(x,.62,z),.095,.06)); a=np.arctan2(p[...,0]-x,p[...,2]-z); t=np.where(p[...,1]>.545,np.maximum(t,np.sin(a*6)*.022),t); b=su(b,t,.015)
+    k=cyly(p,(0,.42,0),.2,.42,.03); k=su(k,cyly(p,(0,.8,0),.2,.05),.02); k=np.maximum(k,-cyly(p,(0,.87,0),.125,.07)); k=np.where(p[...,1]>.785,np.maximum(k,np.sin(np.arctan2(p[...,0],p[...,2])*7)*.024),k); b=su(b,k,.015)
+    b=np.maximum(b,-np.minimum(cap(p,(0,.0,.3),(0,.13,.3),.075),cap(p,(0,.0,.5),(0,.13,.5),.075))); b=np.maximum(b,-np.minimum(cap(p,(0,.6,.15),(0,.68,.15),.028),cap(p,(0,.6,.24),(0,.68,.24),.028)))
+    b=su(b,ell(p,(0,-.03,0),(.72,.075,.72)),.06); return np.maximum(b,-p[...,1])-.004*np.sin(p[...,0]*61+p[...,1]*30)*np.sin(p[...,2]*57+p[...,1]*44)
+bake('crab',crab,(-.4,-.02,-.3),(.4,.32,.48),.0062,1300,ao=crab)
+bake('gull',gull,(-.16,.18,-.45),(.16,.66,.3),.008,700,ao=lambda p:np.minimum(gull(p),gullwing(p)))
+bake('gullwing',gullwing,(-.18,.22,-.45),(.18,.5,.2),.0065,420,ao=lambda p:np.minimum(gull(p),gullwing(p)))
+bake('castle',castle,(-.8,-.02,-.8),(.8,.95,.8),.0135,2600,ao=castle)
 open('/home/claude/biggerisbetter/src/models/people.bin','wb').write(out); json.dump(man,open('/home/claude/biggerisbetter/src/models/people.json','w')); print(len(out))

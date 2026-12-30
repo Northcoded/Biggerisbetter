@@ -19,12 +19,12 @@ export function beach(rng) {
 
   // ---- Scenes. Wreck one and it goes down as a complaint.
   const scenes = {
-    volley: { title: 'Volleyball abandoned', at: [24, 3, 5.5] }, wedding: { title: 'Wedding relocated', at: [-30, -5, 5.5], need: 2, line: 'wedding' },
-    yoga: { title: 'Inner peace disturbed', at: [-14, 3, 4], need: 2, line: 'yoga' }, clinic: { title: 'Waiting list cleared', at: [10, -13, 5], need: 3, line: 'clinic' },
-    loo: { title: 'Occupied toilet removed', at: [-8, -17, 4.2], line: 'loo' }, bbq: { title: 'Barbecue got out of hand', at: [36, 5, 4], line: 'fire' },
-    buried: { title: 'Buried man unburied', at: [7, 4.5, 2.2] }, shark: { title: 'Shark was only Gary', at: [12, 23, 1], line: 'shark' },
-    laundry: { title: 'Laundry day cancelled', at: [-28, 6, 4.2], need: 3 }, fireworks: { title: 'Fireworks brought forward', at: [29, -12, 2.6], line: 'fireworks' },
-    bath: { title: 'Bath time interrupted', line: 'bath' },
+    volley: { title: 'Volleyball abandoned', at: [24, 3, 5.5] }, wedding: { title: 'Wedding relocated', at: [-30, -5, 5.5], need: 2 },
+    yoga: { title: 'Inner peace disturbed', at: [-14, 3, 4], need: 2 }, clinic: { title: 'Waiting list cleared', at: [10, -13, 5], need: 3 },
+    loo: { title: 'Occupied toilet removed', at: [-8, -17, 4.2] }, bbq: { title: 'Barbecue got out of hand', at: [36, 5, 4] },
+    buried: { title: 'Buried man unburied', at: [7, 4.5, 2.2] }, shark: { title: 'Shark was only Gary', at: [12, 23, 1] },
+    laundry: { title: 'Laundry day cancelled', at: [-28, 6, 4.2], need: 3 }, fireworks: { title: 'Fireworks brought forward', at: [29, -12, 2.6] },
+    bath: { title: 'Bath time interrupted' },
   };
   for (const k in scenes) if (scenes[k].at) taken.push(scenes[k].at);
   { const [x, z] = scenes.volley.at, s = { scene: 'volley', pose: 'volley' }; put('net', x, z, Math.PI / 2, { scene: 'volley' }); put('volley', x, z, 0, { rally: true });

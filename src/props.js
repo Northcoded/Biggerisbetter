@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { scan } from './models.js';
+import { scan, sculpt } from './models.js';
 
 export const box = (x, y, z) => { const m = Math.min(x, y, z); return m < 0.045 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 1, Math.min(0.045, m * 0.3)); };
 export const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, Math.max(n, a < 0.06 ? 7 : 16));
@@ -51,19 +51,15 @@ export const PROPS = {
   cone: { label: 'Dropped ice cream', need: 0.35, gain: 0.007, foot: 0.13, tints: [0xffa6c9, 0xfff3d0, 0x9be8c8],
     geo: () => build([part(cone(0.1, 0.28, 7), 0xd9953f, 0, 0.4, 0), part(sph(0.13, 8, 6), W, 0, 0.14, 0, 0, 0, 0, 1, 0.8, 1), part(cyl(0.2, 0.22, 0.03), W, 0, 0.02, 0)]) },
   bucket: { label: 'Sand bucket', need: 0.38, gain: 0.008, foot: 0.17, tints: [0xff4438, 0x2d8cff, 0xffc21f],
-    geo: () => build([part(cyl(0.18, 0.13, 0.28, 10), W), part(cyl(0.15, 0.15, 0.05, 10), 0xe8c078, 0, 0.14, 0), part(box(0.04, 0.4, 0.04), 0x35c46a, 0.08, 0.26, 0, 0, 0, -0.4)]) },
+    geo: () => build([part(new THREE.CylinderGeometry(0.18, 0.13, 0.28, 24, 1, true), W, 0, 0.14, 0), part(cyl(0.13, 0.13, 0.02, 20), W, 0, 0.01, 0), part(new THREE.TorusGeometry(0.182, 0.014, 8, 26), W, 0, 0.28, 0, 1.57), part(new THREE.SphereGeometry(0.17, 18, 8, 0, 6.3, 0, 1.5), 0xd9b483, 0, 0.24, 0, 0, 0, 0, 1, 0.45, 1), part(new THREE.TorusGeometry(0.18, 0.009, 6, 20, Math.PI), 0xf4efe4, 0, 0.28, 0, 0.9), part(cyl(0.013, 0.013, 0.3, 8), 0x2fae62, 0.06, 0.4, 0, 0, 0, -0.35), part(box(0.1, 0.13, 0.02), 0x2fae62, 0.0, 0.25, 0, 0, 0, -0.35), part(new THREE.TorusGeometry(0.035, 0.012, 6, 12), 0x2fae62, 0.12, 0.56, 0)]) },
   crab: { label: 'Furious crab', need: 0.42, gain: 0.011, foot: 0.22, mover: 'crab', tints: [0xff4a2e, 0xff6a3d],
-    geo: () => build([part(sph(0.17, 8, 5), W, 0, 0.12, 0, 0, 0, 0, 1.3, 0.7, 1),
-      ...[-1, 1].flatMap(s => [part(sph(0.09, 6, 5), W, s * 0.28, 0.2, 0.14), part(box(0.03, 0.12, 0.03), W, s * 0.07, 0.26, 0.1), part(sph(0.035, 6, 5), DARK, s * 0.07, 0.33, 0.1),
-        ...[-0.1, 0, 0.1].map(z => part(box(0.2, 0.03, 0.03), W, s * 0.26, 0.06, z, 0, 0, s * -0.5))])]) },
+    geo: () => build([sculpt('crab'), ...[-1, 1].flatMap(s => [part(sph(0.021), 0x1c1414, s * 0.066, 0.262, 0.14), part(new THREE.OctahedronGeometry(0.006), 0xffffff, s * 0.066 + 0.006, 0.271, 0.158)])]) },
   cooler: { label: 'Cooler', need: 0.55, gain: 0.02, foot: 0.32, tints: [0x2d8cff, 0xff4438, 0x20b8b0],
-    geo: () => build([part(box(0.65, 0.36, 0.4), W, 0, 0.18, 0), part(box(0.69, 0.1, 0.44), 0xfdf8ee, 0, 0.41, 0), part(box(0.4, 0.04, 0.05), DARK, 0, 0.48, 0)]) },
+    geo: () => build([part(box(0.66, 0.34, 0.4), W, 0, 0.18, 0), ...[-0.22, 0, 0.22].map(x => part(box(0.15, 0.2, 0.03), W, x, 0.18, 0.2)), part(box(0.7, 0.05, 0.44), 0xf4efe4, 0, 0.365, 0), part(box(0.68, 0.09, 0.42), 0xf4efe4, 0, 0.42, 0), part(box(0.44, 0.02, 0.24), 0xe2dccd, 0, 0.47, 0), part(box(0.09, 0.09, 0.03), 0xc9ced2, 0, 0.36, 0.225), part(new THREE.TorusGeometry(0.3, 0.017, 8, 20, Math.PI), 0xe9e3d5, 0, 0.36, 0, 0.5, 0, 0, 1.18, 0.75, 1), ...[-1, 1].map(s => part(cyl(0.035, 0.035, 0.03, 12), 0xc9ced2, s * 0.355, 0.36, 0, 0, 0, 1.57))]) },
   gull: { label: 'Chip thief', need: 0.5, gain: 0.018, foot: 0.24, mover: 'crab', tints: [0xffffff],
-    geo: () => build([part(sph(0.18, 8, 6), W, 0, 0.32, 0, 0, 0, 0, 0.8, 0.8, 1.4), part(sph(0.11, 8, 6), W, 0, 0.55, 0.2), part(cone(0.04, 0.15, 5), 0xff9d1f, 0, 0.54, 0.36, 1.57),
-      ...[-1, 1].flatMap(s => [part(box(0.05, 0.16, 0.42), 0x9aa7b3, s * 0.15, 0.36, -0.06), part(sph(0.025, 5, 4), DARK, s * 0.09, 0.58, 0.26), part(cyl(0.015, 0.015, 0.2, 4), 0xff9d1f, s * 0.07, 0.1, 0)])]) },
+    geo: () => build([sculpt('gull'), sculpt('gullwing', 0x8f9aa6, 2), part(new THREE.CapsuleGeometry(0.017, 0.075, 3, 8), 0xe8a02c, 0, 0.545, 0.29, 1.5), part(new THREE.CapsuleGeometry(0.012, 0.03, 2, 6), 0xc7472a, 0, 0.535, 0.315, 1.5), ...[-1, 1].flatMap(s => [part(sph(0.012), 0x181414, s * 0.053, 0.57, 0.215), part(cyl(0.009, 0.011, 0.24, 7), 0xe8a02c, s * 0.045, 0.12, 0.02), part(new THREE.ConeGeometry(0.045, 0.1, 3), 0xe8a02c, s * 0.045, 0.012, 0.055, 1.57, 0, 0, 1, 1, 0.2)])]) },
   castle: { label: 'Someone’s sandcastle', need: 0.62, gain: 0.028, foot: 0.5, tints: [0xffffff],
-    geo: () => build([part(box(0.75, 0.36, 0.75), 0xe2b368, 0, 0.18, 0), ...[-1, 1].flatMap(a => [-1, 1].flatMap(b => [part(cyl(0.15, 0.17, 0.6, 8), 0xe9bd74, a * 0.38, 0.3, b * 0.38), part(cone(0.18, 0.25, 8), 0xd6a354, a * 0.38, 0.72, b * 0.38)])),
-      part(cyl(0.17, 0.2, 0.5, 8), 0xe9bd74, 0, 0.55, 0), part(cyl(0.01, 0.01, 0.45, 4), DARK, 0, 1, 0), part(box(0.22, 0.14, 0.01), 0xff4438, 0.11, 1.14, 0)]) },
+    geo: () => build([sculpt('castle', 0xd9b483, 4), part(cyl(0.008, 0.008, 0.42, 6), 0x8a5a38, 0, 1.04, 0), sheet(8, 3, (u, v, o) => o.set(0.01 + u * 0.24, 1.22 - v * 0.14 - u * 0.02, Math.sin(u * 5) * 0.025), () => 0xe2453a)]) },
   chair: { mat: 'timber', label: 'Deck chair', need: 0.7, gain: 0.035, foot: 0.45, tints: [0xff4f6d, 0x2d8cff, 0xffb52e, 0x35c46a],
     geo: () => build([part(box(0.62, 0.05, 0.7), W, 0, 0.36, 0.1), part(box(0.62, 0.05, 0.9), W, 0, 0.72, -0.5, 1.1), ...[-1, 1].flatMap(s => [part(box(0.06, 0.06, 0.95), 0xfdf8ee, s * 0.34, 0.36, 0), part(box(0.05, 0.4, 0.05), 0xfdf8ee, s * 0.32, 0.18, 0.38), part(box(0.05, 0.4, 0.05), 0xfdf8ee, s * 0.32, 0.18, -0.3), part(box(0.05, 0.05, 0.95), 0xfdf8ee, s * 0.34, 0.74, -0.52, 1.1)])]) },
   towel: { mat: 'cloth', label: 'Reserved towel', need: 0.6, gain: 0.018, foot: 0.6, flat: true, tints: [0xff7a90, 0x38c3d6, 0xffcf4a, 0x9d7bf0],

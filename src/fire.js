@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 export function createFire(scene) {
   const MAX = 130, t = { value: 0 }; let n = 0;
-  const light = new THREE.PointLight(0xff7a2a, 0, 26, 1.6); scene.add(light); let lx = 0, ly = 0, lz = 0, lw = 0;
+  const light = new THREE.PointLight(0xff7a2a, 0, 26, 1); scene.add(light); let lx = 0, ly = 0, lz = 0, lw = 0;
   const glow = dt => { t.value += dt; n = lx = ly = lz = lw = 0; }, sum = (x, y, z, s) => { lx += x * s; ly += y * s; lz += z * s; lw += s; };
-  const shine = () => { if (lw) light.position.set(lx / lw, ly / lw + 2.6, lz / lw + 1.5); light.intensity = Math.min(24, lw * 3.5) * (0.85 + Math.sin(t.value * 23) * 0.08 + Math.sin(t.value * 37) * 0.07); };
+  const shine = () => { if (lw) light.position.set(lx / lw, ly / lw + 2.6, lz / lw + 1.5); light.intensity = Math.min(6, lw * 1.1) * (0.85 + Math.sin(t.value * 23) * 0.08 + Math.sin(t.value * 37) * 0.07); };
   const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1); g.index = quad.index; g.setAttribute('position', quad.attributes.position);
   const at = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), sd = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); g.setAttribute('at', at); g.setAttribute('sd', sd); g.instanceCount = 0;
   const noise = `float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } float fb(vec2 p){ float a=.5,r=0.; for(int i=0;i<4;i++){ r+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return r; }`;

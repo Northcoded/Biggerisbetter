@@ -37,14 +37,14 @@ export function createPeople(specs, inst, rng) {
   const count = {}, hats = {};
   const people = specs.map((p, i) => {
     const wide = p.w || pick([0.85, 0.95, 1, 1.1, 1.35, 1.55]), s = 0.92 + rng() * 0.14, tall = s * (p.h || pick([0.86, 0.96, 1, 1.06, 1.2])), hat = p.hat || pick(EVERYDAY), sk = c.set(p.skin || pick(SKINS)).clone(), hy = 0.85 * tall;
-    skin.setColorAt(i, sk); suit.setColorAt(i, c.set(p.suit || pick(BRIGHT))); for (const k of [0, 1]) { arm.setColorAt(i * 2 + k, sk); leg.setColorAt(i * 2 + k, p.suit === 0x2c2430 ? c.set(p.suit) : sk); }
+const suitC = c.set(p.suit || pick(BRIGHT)).clone(), legC = p.suit === 0x2c2430 ? suitC : sk;
     const hi = count[hat] = (count[hat] ?? -1) + 1, st = p.st || 'idle';
     const y = st === 'lie' ? 0.2 + (p.up || 0) : st === 'buried' ? -0.44 * tall : st === 'swim' ? -0.3 : p.pose === 'sit' ? 0.5 * tall + (p.up || 0) : hy + (p.up || 0);
-    return { person: true, i, hat, hi, tint: c.set(p.hatColor || pick(HATS[hat].t)).clone(), x: p.x, z: p.z, y, home: y, hy, h: hy * 2, long: hy, thin: 0.17 * wide, s, wx: s * wide, wy: tall, yaw: p.yaw, st, start: st, pose: p.pose, lines: p.lines, scene: p.scene, hut: p.hut, land: st !== 'swim',
+    return { person: true, skinC: sk, suitC, legC, i, hat, hi, tint: c.set(p.hatColor || pick(HATS[hat].t)).clone(), x: p.x, z: p.z, y, home: y, hy, h: hy * 2, long: hy, thin: 0.17 * wide, s, wx: s * wide, wy: tall, yaw: p.yaw, st, start: st, pose: p.pose, lines: p.lines, scene: p.scene, hut: p.hut, land: st !== 'swim',
       label: p.label || LABELS[i % LABELS.length], need: 1.02, gain: 0.11, foot: 0.3 * Math.max(1, wide), pitch: 150 + rng() * 240, phase: rng() * 9, next: rng() * 3, q: new THREE.Quaternion(), wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, dirty: true, fit: 1, far: false };
   });
   setSurf(2); for (const k in count) hats[k] = inst(build(HATS[k].g(), false), count[k] + 1);
-  setSurf(0); calm.castShadow = panic.castShadow = false; for (const e of people) hats[e.hat].setColorAt(e.hi, e.tint);
+  setSurf(0); calm.castShadow = panic.castShadow = false;
   const all = [skin, suit, arm, leg, calm, panic, ...Object.values(hats)];
 
   function limb(e, k, t) {
@@ -64,13 +64,17 @@ export function createPeople(specs, inst, rng) {
     }
     return k === 1 && S(t * 0.5 + e.phase) > 0.4 ? [0, 2.6 + S(t * 8) * 0.35] : [S(t * 1.5 + p) * 0.12, k < 2 ? side * 0.15 : 0];
   }
-  const m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), eu = new THREE.Euler(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), eu = new THREE.Euler();
   function write(e, t) {
-    const i = e.i, hide = e.st === 'hidden', scared = e.st === 'stuck' || e.st === 'flee' || e.st === 'fall' || e.scared;
+    const hide = e.st === 'hidden', scared = e.st === 'stuck' || e.st === 'flee' || e.st === 'fall' || e.scared;
     const hop = e.st === 'flee' ? Math.abs(Math.sin(t * 17)) * 0.12 : e.st === 'idle' && e.pose === 'volley' ? Math.abs(Math.sin(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? Math.sin(t * 2 + e.phase) * 0.08 : 0;
-    if (hide) m.copy(zero); else m.compose(v.set(e.x, e.y + hop, e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(e.st === 'stuck' ? e.fit : 1));
-    skin.setMatrixAt(i, m); suit.setMatrixAt(i, m); hats[e.hat].setMatrixAt(e.hi, m); calm.setMatrixAt(i, scared || e.hat === 'bucket' ? zero : m); panic.setMatrixAt(i, scared && e.hat !== 'bucket' ? m : zero);
-    for (let k = 0; k < 4; k++) { const [a, b] = limb(e, k, t), j = JOINTS[k]; m2.compose(v.set(j[0], j[1], 0), q.setFromEuler(eu.set(a, 0, b, 'ZXY')), one).premultiply(m); (k < 2 ? arm : leg).setMatrixAt(i * 2 + k % 2, m2); }
+    if (hide) return;
+    m.compose(v.set(e.x, e.y + hop, e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(e.st === 'stuck' ? e.fit : 1));
+    put(skin, m, e.skinC); put(suit, m, e.suitC); put(hats[e.hat], m, e.tint); if (e.hat !== 'bucket') put(scared ? panic : calm, m, white);
+    for (let k = 0; k < 4; k++) { const [a, b] = limb(e, k, t), j = JOINTS[k]; m2.compose(v.set(j[0], j[1], 0), q.setFromEuler(eu.set(a, 0, b, 'ZXY')), one).premultiply(m); put(k < 2 ? arm : leg, m2, k < 2 ? e.skinC : e.legC); }
   }
-  return { people, write, flush() { for (const a of all) a.instanceMatrix.needsUpdate = true; } };
+  // Batches are refilled every frame with just the people on screen.
+  const white = new THREE.Color(1, 1, 1), put = (mesh, mat, col) => { mesh.setColorAt(mesh.n, col); mesh.setMatrixAt(mesh.n++, mat); };
+  for (const a of all) a.setColorAt(0, white);
+  return { people, write, begin() { for (const a of all) a.n = 0; }, flush() { for (const a of all) { a.count = a.n; a.visible = a.n > 0; a.instanceMatrix.needsUpdate = a.instanceColor.needsUpdate = true; } } };
 }

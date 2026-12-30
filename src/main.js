@@ -5,7 +5,6 @@ import { MATERIALS } from './materials.js';
 import { createPeople } from './people.js';
 import { createCloth } from './cloth.js';
 import { createFire } from './fire.js';
-import { announce, tickTannoy, hush, speaking } from './tannoy.js';
 import { createWorld } from './world.js';
 import { createBricks, BRICK } from './bricks.js';
 import { createInput } from './input.js';
@@ -17,7 +16,8 @@ let seed = 7; const rng = () => { seed = (seed * 16807) % 2147483647; return see
 const L = beach(rng), MAX_BRICKS = 420;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-let pixel = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(pixel);
+const PHONE = matchMedia('(pointer: coarse)').matches;
+let pixel = Math.min(devicePixelRatio, PHONE ? 1.5 : 1.75); renderer.setPixelRatio(pixel);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
 const world = createWorld(scene, L), bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
@@ -66,7 +66,7 @@ for (const type in PROPS) {
     if (T.sea) e.y = e.hy - 0.12;
     if (p.rally) { e.ox = p.x; e.oz = p.z; }
     if (p.hut) { p.hut.roof = e; e.hutRef = p.hut; }
-    mesh.setColorAt(i, tint); ents.push(e); if (p.lit) e.eternal = true;
+    e.col = tint.clone(); e.M = new Float32Array(16); mesh.setColorAt(i, tint); (mesh.owners ||= []).push(e); ents.push(e); if (p.lit) e.eternal = true;
     if (p.hangs) { e.towels = []; for (let k = 0; k < p.hangs; k++) e.towels.push({ k, x: p.x - 1.8 + k * 1.2, z: p.z }); }
   });
 }
@@ -83,7 +83,7 @@ const FLAMMABLE = ents.filter(e => e.T?.mat), burning = new Set(), CHAR = new TH
 function ignite(e) {
   const M = MATERIALS[e.T?.mat]; if (!M || e.burn > 0 || e.char >= 1 || e.st === 'hidden' || burning.size > 60) return;
   e.burn = e.fuel = M.fuel * (0.8 + Math.random() * 0.4) * Math.min(1.6, 0.6 + e.long * 0.3); burning.add(e); sfx.whoosh();
-  if (burning.size === 6) announce('fire'); if (e.T.boom) fireworks(e);
+  if (e.T.boom) fireworks(e);
 }
 function douse(e) { e.burn = 0; e.heat = 0; burning.delete(e); }
 function tickFire(dt) {
@@ -104,7 +104,7 @@ function tickFire(dt) {
   if (spread) for (const e of ents) if (e.eternal && e.st === 'stuck' && !wet) for (const o of stuck) if (o.T?.mat && o.char < 1 && !o.burn && Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) < 1.1 + ball.r * 0.3) { o.heat += 40; if (o.heat > MATERIALS[o.T.mat].ignite) ignite(o); }
   if (smokeT <= 0) smokeT = 0.12; if (hissed) { sfx.steam(); if (ballHot === 0) for (const e of stuck) if (e.eternal) e.eternal = false; }
 }
-function recolour(e) { if (e.cloth) cloth.paint(e.cloth, e.char); if (e.mesh) { e.mesh.setColorAt(e.i, colour.copy(e.tint).lerp(CHAR, e.char * 0.9)); e.mesh.instanceColor.needsUpdate = true; } }
+function recolour(e) { if (e.cloth) cloth.paint(e.cloth, e.char); if (e.mesh) { e.col.copy(e.tint).lerp(CHAR, e.char * 0.9); } }
 function drawFire(dt) {
   fire.begin(dt);
   for (const e of ents) if (e.eternal && e.st !== 'hidden') fire.flame(e.x, e.y + e.hy * 0.9, e.z, 0.5, e.phase);
@@ -122,14 +122,13 @@ function tickRockets(dt) {
 }
 
 // ---------- Speech bubbles
-const HOT = ['Something’s burning.', 'Is it me? Am I burning?', 'WARM! WARM!', 'Has anyone got a sea?', 'I ordered mine rare.'];
 const says = Array.from({ length: 4 }, () => { const el = document.createElement('div'); el.className = 'say'; document.body.append(el); return { el, t: 0, e: null }; });
-const MUFFLED = ['mmmph!', 'mmf mmf', 'hrrmmgh', 'mpphhh!', 'mmrrf?', 'hmmnnngh'], CLEAR = ['Not again!', 'My sunscreen!', 'I had a booking!', 'Is this the queue?', 'Tell Linda!', 'I can see my hut!', 'Wheee?', 'Which way is up?', 'I’m on holiday!', 'Sand. Everywhere.'], FLEE = ['Nope!', 'BALL!', 'Run, Keith!', 'Not the towel!', 'It’s eating people!', 'Leg it!'], SMALL = ['Aww.', 'Cute ball.', 'Oi!', 'Watch it, pal.'];
+const MUFFLED = ['mmmph!', 'mmf mmf', 'hrrmmgh', 'mpphhh!', 'mmrrf?', 'hmmnnngh'];
 const pick = a => a[Math.random() * a.length | 0];
 function say(e, text, t = 1.3) { const s = says.find(s => s.t <= 0); if (!s || says.some(o => o.t > 0 && o.e === e)) return; s.e = e; s.t = t; s.el.textContent = text; }
 
 // ---------- Growing
-const tally = {}; let toastT = 0, personSaid = false, state = 'menu', beaten = false, clock = 0, shake = 0, towerDown = false;
+const tally = {}; let toastT = 0, state = 'menu', beaten = false, clock = 0, shake = 0, towerDown = false;
 function toast(t) { if ($('toast').classList.contains('big')) return; $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 1.6; }
 function attach(e) {
   // Store where it hit in the ball's own frame, so it rolls with the ball for good.
@@ -139,7 +138,7 @@ function attach(e) {
 function grow(g) { ball.grown += g; ball.squash = Math.min(0.12, ball.squash + 0.02); }
 // Scenes: enough of one gets rolled up and it is logged as a complaint.
 let complaints = 0; const SCENES = L.scenes, SCENE_N = Object.keys(SCENES).length;
-function finishScene(id) { const s = SCENES[id]; if (!s || s.done) return; s.done = true; complaints++; toast(s.title); toastT = 3; $('toast').classList.add('big'); sfx.fanfare(); if (s.line) announce(s.line); }
+function finishScene(id) { const s = SCENES[id]; if (!s || s.done) return; s.done = true; complaints++; toast(s.title); toastT = 3; $('toast').classList.add('big'); sfx.fanfare(); }
 function wreck(e) { const s = SCENES[e.scene]; if (!s || s.done) return; s.n = (s.n || 0) + 1; if (s.n >= (s.need || 1) && !(e.scene === 'fireworks' && !e.T?.boom) && !(e.scene === 'volley' && e.rally)) finishScene(e.scene); }
 // Throw something that was hidden (planks, roof pieces, a man on a toilet) into the world.
 function release(e, x, y, z, vx, vy, vz) { e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz; e.st = 'fall'; e.tum = e.person ? 0 : 4 + Math.random() * 6; e.dirty = true; e.yaw = Math.random() * 6; }
@@ -157,14 +156,14 @@ function take(e) {
   if (e.T?.boom) ignite(e);
   if (e === loo) { release(looMan, e.x, 1.5, e.z + 1, 1.5, 6.5, 3); say(looMan, 'I was READING!', 2.4); }
   if (e === gary || e === fin) { const o = e === gary ? fin : gary; if (o.st !== 'stuck') take(o); }
-  if (e.person) { if (!personSaid) { personSaid = true; announce('person'); } if (!sfx.classicScream()) sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (Math.random() < 0.5) say(e, pick(CLEAR)); }
+  if (e.person) { if (!sfx.classicScream()) sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (e.lines && Math.random() < 0.3) say(e, pick(e.lines), 1.8); }
   if (e.T && e.gain >= 0.3) { sfx.thud(); shake = 0.35; }
   if (e === tower) { towerDown = true; shake = 0.9; sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 60, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
 }
 const brickApi = {
   take(b) { attach(b); grow(BRICK.gain); sfx.crunch(0.8); tally.Bricks = (tally.Bricks || 0) + 1; if (Math.random() < 0.15) world.puff(b.x, b.y, b.z, 2, 0.14, 3, [b.H.color, 0xffe9cf]); if (bricks.stuck.length > MAX_BRICKS) bricks.hide(bricks.stuck.shift()); },
   land(b) { if (Math.random() < 0.1) { sfx.crunch(0.5); world.puff(b.x, 0.1, b.z, 2, 0.13, 2, [0xffe9cf]); } },
-  crumble(H, n) { if (!H.said) { H.said = true; announce('hut'); } world.cloud(H.x + (Math.random() - 0.5) * H.w, 0.4, H.z + (Math.random() - 0.5) * H.d, Math.min(14, 3 + n / 3), 0.55, 4, [0xffe9cf, H.color, 0xf3d3b0], 0.8); sfx.crunch(1); shake = Math.max(shake, Math.min(0.4, n * 0.02)); },
+  crumble(H, n) { world.cloud(H.x + (Math.random() - 0.5) * H.w, 0.4, H.z + (Math.random() - 0.5) * H.d, Math.min(14, 3 + n / 3), 0.55, 4, [0xffe9cf, H.color, 0xf3d3b0], 0.8); sfx.crunch(1); shake = Math.max(shake, Math.min(0.4, n * 0.02)); },
   roof(e) { e.st = 'fall'; e.vy = 0; e.spin = 0.25; },
 };
 
@@ -189,7 +188,7 @@ function tickTopple(dt) {
 function moveBall(dt) {
   const i = input.read(), r = ball.r, top = 4.0 + r * 2.8, playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   const wet = ball.z > L.sea ? 0.55 : 1, k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * (ball.air ? 0.3 : 1));
-  if (ball.z > L.sea && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); announce('sea'); } ball.wasWet = ball.z > L.sea;
+  if (ball.z > L.sea && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = ball.z > L.sea;
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
   if (i.hop && playing && !ball.air) { ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
   i.hop = false;
@@ -242,13 +241,13 @@ function moveEnts(dt) {
       e.dirty = true;
     }
     if (e.T === PROPS.roof) continue;
-    if (d > r * 5 + 18) { if (e.person) e.far = true; continue; } e.far = false;
+    if (d > r * 9 + 24) { if (e.person) e.far = true; continue; } e.far = false;
     // Reactions
     const indoors = e.hut !== undefined && e.person && bricks.huts[e.hut].left > bricks.huts[e.hut].total * 0.7;
     if (e.person && e.st !== 'fall' && !indoors) {
       const scary = (r > 0.62 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
       if (e.st === 'buried') e.scared = scary;
-      else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.35) say(e, pick(ballHot ? HOT : FLEE), 1); if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
+      else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
       if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase); e.yaw = a + 1.57; e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
@@ -261,14 +260,21 @@ function moveEnts(dt) {
       if (r >= e.need) { if (e === tower) startTopple(); else take(e); continue; }
       if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
         const nx = -dx / d, nz = -dz / d, push = reach + e.foot - d; ball.x += nx * push; ball.z += nz * push;
-        const v = ball.vx * nx + ball.vz * nz; if (v < 0) { ball.vx -= 1.5 * v * nx; ball.vz -= 1.5 * v * nz; if (v < -1) { e.wob = 1; e.wt = 0; ball.squash = 0.1; sfx.thud(0.3); if (e.person) { say(e, pick(SMALL)); sfx.voice(e.pitch, 0.8, false); } } }
+        const v = ball.vx * nx + ball.vz * nz; if (v < 0) { ball.vx -= 1.5 * v * nx; ball.vz -= 1.5 * v * nz; if (v < -1) { e.wob = 1; e.wt = 0; ball.squash = 0.1; sfx.thud(0.3); if (e.person) { sfx.voice(e.pitch, 0.8, false); } } }
       }
     }
     if (e.wob > 0) { e.wob = Math.max(0, e.wob - dt * 1.3); e.wt += dt; e.dirty = true; }
   }
 }
 let bounce = 0;
+const frustum = new THREE.Frustum(), ballV = new THREE.Sphere();
+// On screen, or close enough to throw a shadow onto it, and big enough to notice.
+function inView(e) {
+  if (e.st === 'hidden') return false; const pad = e.long + 3.5; ballV.center.set(e.x, e.y, e.z); ballV.radius = pad;
+  return frustum.intersectsSphere(ballV) && e.long / camera.position.distanceTo(ballV.center) > 0.0045;
+}
 function writeEnts(dt) {
+  crowd.begin(); frustum.setFromProjectionMatrix(m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = ball.r, cy = ball.y + ball.lift; let low = 0;
   for (const e of ents) {
     if (e.st === 'hidden' && !e.dirty) continue;
@@ -278,17 +284,22 @@ function writeEnts(dt) {
       v1.copy(e.dir).applyQuaternion(ball.q).multiplyScalar(e.d); e.x = ball.x + v1.x; e.y = cy + v1.y; e.z = ball.z + v1.z; e.q.copy(ball.q).multiply(e.lq);
       if (e.long > r * 0.3) low = Math.max(low, -(e.y - e.thin));
       if (e.person && (e.next -= dt) <= 0 && state === 'play') { // Muffled underneath, clear on top.
-        const up = THREE.MathUtils.clamp((e.y - cy) / r * 0.5 + 0.5, 0, 1); e.next = 1.6 + Math.random() * 3.5;
-        sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (Math.random() < 0.55) say(e, up < 0.55 ? pick(MUFFLED) : ballHot ? pick(HOT) : pick(CLEAR)); }
+        const up = THREE.MathUtils.clamp((e.y - cy) / r * 0.5 + 0.5, 0, 1); e.next = 4 + Math.random() * 7;
+        sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (up < 0.45 && Math.random() < 0.12) say(e, pick(MUFFLED)); }
     } else {
-      if (e.person ? e.far && !e.dirty : !e.dirty) continue;
+      if (!e.person && !e.dirty) continue;
       if (!e.custom) { const w = e.wob * Math.sin(e.wt * 22) * 0.3; e.q.setFromEuler(eu.set(e.st === 'lie' ? -1.57 : e.st === 'flee' ? 0.18 : w + (e.tx || 0), e.yaw, w * 0.8, 'YXZ')); } e.dirty = false;
     }
-    if (e.person) { crowd.write(e, clock); continue; }
+    if (e.person) { if (inView(e)) crowd.write(e, clock); continue; }
     if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
-    m1.compose(v2.set(e.x, e.y, e.z), e.q, v1.setScalar(k)); e.mesh.setMatrixAt(e.i, m1); e.mesh.instanceMatrix.needsUpdate = true;
+    m1.compose(v2.set(e.x, e.y, e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.gone = k === 0;
   }
   crowd.flush(); cloth.draw();
+  for (const k in meshes) { // pack the visible ones at the front of each batch and draw only those
+    const mesh = meshes[k], M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0;
+    for (const e of mesh.owners) { if (e.gone || !inView(e)) continue; M.array.set(e.M, n * 16); e.col.toArray(C.array, n++ * 3); }
+    mesh.count = n; mesh.visible = n > 0; M.needsUpdate = C.needsUpdate = true;
+  }
   for (const b of bricks.stuck) { b.d += (r + 0.1 - b.d) * Math.min(1, dt * 9); v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
   bricks.flush();
   // Lumpy ride: big things underneath lift the ball a little.
@@ -299,9 +310,9 @@ function writeEnts(dt) {
 const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, cine = 0;
 function placeCam(dt) {
   const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu'; zoom += (ball.r - zoom) * (1 - Math.exp(-dt * 2));
-  const D = ((menu ? 3.4 : 2.6) + zoom * 5.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
-  look.lerp(film ? v1.set(0, 2.8, L.wall - 2.5) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.5 - zoom * 1.7), k);
-  camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.46), look.z + D * 1.04); camera.position.copy(camAt).lerp(v1.set(17 * tall, 10, L.wall + 4), cine); // swing round to the side to watch the tower go
+  const D = (menu ? 5.2 : 2 + zoom * 9 - Math.max(0, zoom - 2.2) * 2.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
+  look.lerp(film ? v1.set(0, 2.8, L.wall - 2.5) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
+  camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(17 * tall, 10, L.wall + 4), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
   camera.lookAt(look);
 }
@@ -310,16 +321,10 @@ function hud(dt) {
   $('goaltext').textContent = !towerDown ? ball.r >= L.goal ? L.goalText + '. Now!' : `${L.goalText} at ${(L.goal * 2).toFixed(1)}\u00a0m` : beaten ? 'Roll free' : 'Tower down! Head for the snow';
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
-  for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > (speaking() ? 175 : 90) ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
-}
-let chatT = 2, quiet = 0;
-function chatter(dt) { // the nearest person with something to say, says it
-  if ((chatT -= dt) > 0) return; chatT = 1.6 + Math.random() * 1.6; let best = null, bd = 9 + ball.r * 3;
-  for (const e of ents) { if (!e.lines || /stuck|flee|fall|hidden/.test(e.st) || e.z > ball.z + 2) continue; if (e.hut !== undefined && bricks.huts[e.hut].left > bricks.huts[e.hut].total * 0.8) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z) * (e.last ? 1.8 : 1); if (d < bd) { bd = d; best = e; } }
-  if (best) { best.last = true; say(best, pick(best.lines), 2.2); }
+  for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > 90 ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
 }
 function step(dt) {
-  clock += dt; if (state === 'play') { chatter(dt); quiet += dt; if (quiet > 75) announce('idle'); if (ball.r > 1) announce('big'); if (ball.r > 2.6) announce('gate'); if (towerDown) announce('tower'); }
+  clock += dt;
   if (state !== 'done') {
     if (topple) tickTopple(dt); moveBall(dt); moveEnts(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 5);
@@ -328,7 +333,7 @@ function step(dt) {
   ball.squash += -ball.squash * Math.min(1, dt * 7);
 }
 function draw(dt) {
-  writeEnts(dt); drawFire(dt); tickTannoy(dt);
+  writeEnts(dt); drawFire(dt);
   const s = ball.squash * Math.cos(clock * 24), r = ball.r; ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
@@ -339,9 +344,9 @@ function finish() {
   beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
   $('score').textContent = `${complaints} of ${SCENE_N} complaints received`; $('done').hidden = false; $('keep').focus();
 }
-$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); announce('start'); };
+$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
-$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); if (m) hush(); b.blur(); };
+$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); b.blur(); };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(innerWidth, innerHeight, pixel); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
