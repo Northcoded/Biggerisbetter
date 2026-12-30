@@ -235,14 +235,15 @@ function moveBall(dt) {
 }
 // How deep the ball sits, what it ploughs up, and how the lie of the sand pushes back.
 function sinkIn(dt) {
-  const r = ball.r, sp = Math.hypot(ball.vx, ball.vz), dry = ball.z < L.sea - 0.5 && ball.z > L.wall + 0.3; ball.punch = Math.max(0, ball.punch - dt * r * 1.5);
+  const r = ball.r, sp = Math.hypot(ball.vx, ball.vz), dry = ball.z < L.sea + 2.4 && ball.z > L.wall + 0.3; ball.punch = Math.max(0, ball.punch - dt * r * 1.5);
   if (!dry) { ball.gnd += -ball.gnd * Math.min(1, dt * 6); return; }
+  const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
   const h = sand.height(ball.x, ball.z), s = r * 0.5, gx = (sand.height(ball.x + s, ball.z) - sand.height(ball.x - s, ball.z)) / (2 * s), gz = (sand.height(ball.x, ball.z + s) - sand.height(ball.x, ball.z - s)) / (2 * s);
   const want = Math.max(h - r * 0.13, -r * 0.18) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
   if (ball.air) return;
   ball.vx -= gx * 5 * dt; ball.vz -= gz * 5 * dt;
   const moved = sand.press(ball.x, ball.z, r, ball.gnd, ball.vx, ball.vz); ball.dug = moved;
-  if (moved > 0.4 && sp > 2 && Math.random() < 0.5) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.7 + Math.random() * 0.6); world.puff(ball.x + Math.sin(a) * r * 0.55, 0.08, ball.z + Math.cos(a) * r * 0.55, 1, 0.05 + r * 0.045, 1 + r * 0.7, [0xf0d8b0, 0xe3c7a0]); }
+  if (moved > 0.4 && sp > 2 && pool < 0.02 && Math.random() < 0.5) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.7 + Math.random() * 0.6); world.puff(ball.x + Math.sin(a) * r * 0.55, 0.08, ball.z + Math.cos(a) * r * 0.55, 1, 0.05 + r * 0.045, 1 + r * 0.7, [0xf0d8b0, 0xe3c7a0]); }
 }
 // Objects ride the sand: they rise and drop with it, lean on slopes, and slide off the steep ones.
 function settle(e, dt, d) {
@@ -302,7 +303,7 @@ function moveEnts(dt) {
     if (e.st === 'fall') {
       e.vy -= 14 * dt; e.y += e.vy * dt; e.x += e.vx * dt; e.z += e.vz * dt; if (e.spin) { e.yaw += e.spin * dt; e.wob = 0.6; } if (e.tum) e.tx = (e.tx || 0) + e.tum * dt;
       const f = e.person ? (e.base === 'lie' ? 0.22 : e.hy) : e.hy;
-      if (e.y <= f) { if (e.vy < -3 && !e.sea && e.z < L.sea) sand.dent(e.x, e.z, Math.min(2.6, Math.max(0.18, e.foot)), Math.min(0.32, -e.vy * 0.007 * (0.6 + e.long))); e.y = f;
+      if (e.y <= f) { if (e.vy < -3 && !e.sea && e.z < L.sea + 2) sand.dent(e.x, e.z, Math.min(2.6, Math.max(0.18, e.foot)), Math.min(0.32, -e.vy * 0.007 * (0.6 + e.long))); e.y = f;
         if (e.tum && e.vy < -4) { e.vy *= -0.35; e.vx *= 0.6; e.vz *= 0.6; e.tum *= 0.6; }
         else { e.st = e.person && !e.base ? 'flee' : e.base || 'idle'; e.base = null; e.vx = e.vz = e.tum = e.tx = 0; if (e.st === 'swim') e.y = e.home; }
         if (e.T === PROPS.roof) { // the roof goes to pieces
@@ -435,13 +436,14 @@ addEventListener('resize', resize); resize();
 // Resolution drops if the phone struggles.
 let last = performance.now(), slow = 0, even = 1 / 60;
 function loop(now) {
+  // Quality changes happen before drawing: they wipe the canvas, and doing it afterwards showed a blank frame.
+  if (slow > 0.024 && post.level > 0) { post.set(post.level - 1); slow = 0.014; }
+  else if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   const raw = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now;
   // Move exactly as far as each picture needs. Small timing wobbles are evened out, and a late frame never causes a burst of catching up.
   even += (Math.min(raw, 0.034) - even) * (raw > even * 1.6 ? 0.08 : 0.2); const dt = even; slowmo = Math.max(0, slowmo - dt);
   const go = dt * (topple ? 0.62 : slowmo > 0 ? 0.35 : 1), n = Math.max(1, Math.round(go * 60)); for (let i = 0; i < n; i++) step(go / n);
   draw(dt); slow = slow * 0.985 + Math.min(raw, 0.05) * 0.015;
-  if (slow > 0.024 && post.level > 0) { post.set(post.level - 1); slow = 0.014; }
-  else if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   requestAnimationFrame(loop);
 }
 for (const e of ents) { e.far = false; e.gy = e.gx = e.gz = 0; }

@@ -6,9 +6,9 @@ import { createGround } from './ground.js';
 import { scan } from './models.js';
 
 export function createWorld(scene, L, renderer) {
-  scene.fog = new THREE.Fog(0xb9cbdc, 90, 420);
-  const sun = new THREE.DirectionalLight(0xffdcb2, 4.5);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  scene.fog = new THREE.Fog(0xd5e6e6, 80, 420);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 3.1);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   const time = { value: 0 };

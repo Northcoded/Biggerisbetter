@@ -65,8 +65,8 @@ export function createActors(scene, counts) {
     }
     if (e.scared) return clip(a, 'scared_01', t + p); return clip(a, 'look_around', t + p * 5);
   }
-  // The dog: bones 21/25 are the back legs, 11/15 the front, 1-4 the tail, 9-10 neck and head.
-  const LEGS = [[11, 13, 14, 0, 1], [15, 17, 18, 0, -1], [21, 22, 23, 1, 1], [25, 26, 27, 1, -1]];
+  // The dog: bones 15/19 are the back legs, 11/23 the front, 2-3 the tail, 8-9 neck and head.
+  const LEGS = [[11, 12, 13, 0, 1], [23, 24, 25, 0, -1], [15, 16, 17, 1, 1], [19, 20, 21, 1, -1]];
   function dogPose(a, e, t, dt) {
     const p = e.phase, Q = a.tq, set = (i, x, y = 0, z = 0) => Q[i].setFromEuler(eu.set(x, y, z, 'ZXY')); for (const x of Q) x.identity();
     const stuck = e.st === 'stuck' || e.st === 'fall', sp = stuck ? 4.5 : e.run || 0, A = sp < 0.08 ? 0 : Math.min(0.72, 0.22 + sp * 0.13), run = Math.min(1, Math.max(0, (sp - 2.2) / 1.2));
@@ -75,11 +75,11 @@ export function createActors(scene, counts) {
       const f = g + (back ? 1 : 0) * (Math.PI * (1 - run) + 2.5 * run) + (side > 0 ? Math.PI * (1 - run) + 0.45 * run : 0), up = Math.max(0, -Math.cos(f)) * A;
       set(hip, S(f) * A); set(knee, up * (back ? 0.9 : 1.7)); set(foot, back ? -up * 0.7 : up * 0.8);
     }
-    const wag = stuck ? 16 : pee ? 5 : 11 + sp, w = (pee ? 0.15 : 0.45); set(1, pee * -0.3, S(t * wag + p) * w); set(2, 0, S(t * wag + p - 0.5) * w); set(3, 0, S(t * wag + p - 1) * w * 1.2);
+    const wag = stuck ? 16 : pee ? 5 : 11 + sp, w = (pee ? 0.15 : 0.45); set(2, pee * -0.3, S(t * wag + p) * w); set(3, 0, S(t * wag + p - 0.7) * w * 1.3);
     const sniff = !stuck && !pee && sp < 0.1 ? Math.max(0, S(t * 0.55 + p * 4)) ** 0.5 : 0, pant = S(t * 15 + p) * 0.03;
-    set(9, sniff * 0.45 - run * 0.1); set(10, sniff * 0.5 + pant + (stuck ? S(t * 9 + p) * 0.35 : S(g * 2) * A * 0.08), stuck ? S(t * 7 + p) * 0.5 : S(t * 0.8 + p) * 0.25 * (1 - pee) - pee * 0.5, S(t * 0.6 + p) * 0.12);
-    set(5, run * S(g + 0.6) * 0.13); set(8, -run * S(g + 0.6) * 0.2, S(g) * A * 0.12);
-    if (pee) { set(21, 0.25 * pee, 0, 1.25 * pee); set(22, 0.7 * pee); set(23, -0.5 * pee); set(5, 0, 0, -0.12 * pee); set(25, 0, 0, 0.12 * pee); }
+    set(8, sniff * 0.35 - run * 0.1); set(9, sniff * 0.5 + pant + (stuck ? S(t * 9 + p) * 0.35 : S(g * 2) * A * 0.08), stuck ? S(t * 7 + p) * 0.5 : S(t * 0.8 + p) * 0.25 * (1 - pee) - pee * 0.5, S(t * 0.6 + p) * 0.12);
+    set(0, run * S(g + 0.6) * 0.1); set(4, -run * S(g + 0.6) * 0.16, S(g) * A * 0.08);
+    if (pee) { set(15, 0.25 * pee, 0, 1.2 * pee); set(16, 0.6 * pee); set(17, -0.4 * pee); set(0, 0, 0, -0.1 * pee); set(19, 0, 0, 0.1 * pee); set(11, 0, 0, 0.1 * pee); set(23, 0, 0, 0.1 * pee); }
     return Math.abs(S(g)) * A * 0.05 * (1 + run);
   }
   return {

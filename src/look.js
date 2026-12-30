@@ -47,7 +47,7 @@ export function surface({ fixed, rough = 0.5, ...o } = {}) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5);
+      gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5); if(sId>6.5&&sId<7.5){ sId=2.; diffuseColor.rgb=diffuse*vec3(1.,.92,.76)*smoothstep(.05,.75,max(vColor.r,max(vColor.g,vColor.b))); } // 7: the undyed stripe
       if(sId>9.5){ diffuseColor.rgb*=texture(tCol,vec3(vPU,sId-10.)).rgb*1.12; gN=texture(tNor,vec3(vPU,sId-10.)).rgb; }
       else if(sId>.5){ vec3 w=pow(abs(vON),vec3(5.)); w/=w.x+w.y+w.z+1e-5; bool hair=sId>5.5; float sc=hair?3.2:sId<1.5?1.1:sId<2.5?2.4:sId<3.5?.9:sId<4.5?.8:1.; vec3 p=vOP*sc; float L=hair?2.:sId-1.;
         vec3 a=texture(tSurf,vec3(p.zy,L)).rgb,b=texture(tSurf,vec3(p.xz,L)).rgb,c=texture(tSurf,vec3(p.xy,L)).rgb; float al=a.r*w.x+b.r*w.y+c.r*w.z;
@@ -77,14 +77,23 @@ function contactShadows(camera) {
   return [one, two];
 }
 
+// A clean, sculpted sky: soft blue, warm at the horizon, with fat rounded clouds lit from one side.
+function paintedSky() {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 540); g.addColorStop(0, '#3f9fd8'); g.addColorStop(0.55, '#83c8ea'); g.addColorStop(0.86, '#cfe9ef'); g.addColorStop(1, '#f6ead2'); x.fillStyle = g; x.fillRect(0, 0, 2048, 540); x.fillStyle = '#e9dcc0'; x.fillRect(0, 540, 2048, 484);
+  let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < 15; k++) { const X = (k + 0.2 + r() * 0.6) / 15 * 2048, Y = 455 - r() * 170, w = 60 + r() * 95 * (Y < 380 ? 1.2 : 0.7), blobs = Array.from({ length: 9 }, (_, i) => { const t = i / 8 * 2 - 1; return [X + t * w, Y - (1 - t * t) * w * 0.3 * (0.6 + r() * 0.7), w * (0.17 + (1 - t * t) * 0.2) * (0.8 + r() * 0.4)]; });
+    for (const wrap of [-2048, 0, 2048]) for (const [dy, col, f] of [[0, '#b9d5e4', 1], [-0.16, '#dfeef3', 0.93], [-0.3, '#ffffff', 0.8]]) { x.fillStyle = col; for (const [a, b, q] of blobs) { x.beginPath(); x.ellipse(a + wrap - q * (dy ? 0.1 : 0), b + q * dy, q * f, q * f * 0.86, 0, 0, 6.3); x.fill(); } if (!dy) x.fillRect(X + wrap - w, Y - 4, w * 2, w * 0.15); } }
+  const T = new THREE.CanvasTexture(c); T.mapping = THREE.EquirectangularReflectionMapping; T.colorSpace = THREE.SRGBColorSpace; return T;
+}
+
 export function createPost(renderer, scene, camera) {
-  const phone = matchMedia('(pointer: coarse)').matches; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.7;
-  scene.environment = scene.background = sky; scene.environmentIntensity = 0.62; scene.backgroundRotation.y = scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 0.62;
+  const phone = matchMedia('(pointer: coarse)').matches; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.8;
+  scene.environment = sky; scene.background = paintedSky(); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })); comp.addPass(new RenderPass(scene, camera));
   const ao = contactShadows(camera); ao.forEach(p => comp.addPass(p));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.6, 1.25); comp.addPass(bloom); comp.addPass(new OutputPass());
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.6, 1.25); { const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );', 'gl_FragColor = mix( outputColor, texel, alpha ); if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.); gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.));'); if (!hp.fragmentShader.includes('isnan')) console.warn('bloom guard missing'); } comp.addPass(bloom); comp.addPass(new OutputPass());
   comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position,1.); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 u; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.12); c+=vec3(-.012,.0,.02)*(1.-l)*(1.-l)+vec3(.022,.008,-.02)*l; c=mix(c,c*c*(3.-2.*c),.22); c*=mix(.74,1.,smoothstep(1.1,.35,length((u-.5)*vec2(1.,1.05)))); gl_FragColor=vec4(c,1.); }' }));
+    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 u; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.06); c+=vec3(.0,.004,.014)*(1.-l)*(1.-l); c=mix(c,c*c*(3.-2.*c),.08); c*=mix(.9,1.,smoothstep(1.1,.35,length((u-.5)*vec2(1.,1.05)))); gl_FragColor=vec4(c,1.); }' }));
   let level = 2;
   const set = l => { level = l; ao.forEach(p => { p.enabled = l > 1; }); bloom.enabled = l > 0; renderer.shadowMap.autoUpdate = true; }; set(phone ? 1 : 2);
   return { size(w, h, dpr) { comp.setPixelRatio(dpr); comp.setSize(w, h); }, render() { comp.render(); }, set, get level() { return level; } };
