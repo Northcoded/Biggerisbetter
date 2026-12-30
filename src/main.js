@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { PROPS, PERSON, part, build } from './props.js';
+import { PROPS, part, build } from './props.js';
+import { MATERIALS } from './materials.js';
+import { createPeople } from './people.js';
+import { createCloth } from './cloth.js';
+import { createFire } from './fire.js';
+import { announce, tickTannoy, hush, speaking } from './tannoy.js';
 import { createWorld } from './world.js';
 import { createBricks, BRICK } from './bricks.js';
 import { createInput } from './input.js';
@@ -8,7 +13,7 @@ import * as sfx from './audio.js';
 
 const $ = id => document.getElementById(id), canvas = $('game');
 let seed = 7; const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const L = beach(rng), PEOPLE_N = L.people.length, MAX_BRICKS = 480;
+const L = beach(rng), MAX_BRICKS = 420;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let pixel = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(pixel);
@@ -45,56 +50,138 @@ const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THR
 for (const h of bricks.huts) L.props.push({ type: 'roof', x: h.x, z: h.z, yaw: 0, up: h.top, hut: h });
 for (const type in PROPS) {
   const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length) continue;
-  const geo = T.geo(), b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length);
+  const geo = T.geo(), b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed/.test(type);
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
-  all.forEach((p, i) => { const s = type === 'roof' ? p.hut.w / 4.4 : type === 'tower' || type === 'fence' ? 1 : 0.88 + rng() * 0.28;
-    const e = { T, mesh, i, x: p.x, z: p.z, y: half[1] * s + (p.up || 0), h: half[1] * 2 * s, hy: half[1] * s, long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, label: T.label, need: T.need, gain: T.gain, foot: T.foot * s, dirty: true, phase: rng() * 9 };
-    if (p.hut) p.hut.roof = e; mesh.setColorAt(i, colour.set(T.tints[Math.floor(rng() * T.tints.length)])); ents.push(e); });
+  all.forEach((p, i) => {
+    const s = type === 'roof' ? p.hut.w / 4.4 : fixed ? 1 : 0.88 + rng() * 0.28, tint = new THREE.Color(T.tints[Math.floor(rng() * T.tints.length)]);
+    const e = { T, mesh, i, tint, x: p.x, z: p.z, y: half[1] * s + (p.up || 0), h: half[1] * 2 * s, hy: half[1] * s, half: half.map(h => h * s), long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.hidden ? 'hidden' : p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, tum: 0, label: T.label, need: T.need, gain: T.gain, foot: T.foot * s, dirty: true, phase: rng() * 9, scene: p.scene, rally: p.rally, hut: p.hutIndex, forTower: p.tower, sea: T.sea, heat: 0, burn: 0, char: 0, fit: 1 };
+    if (T.sea) e.y = e.hy - 0.12;
+    if (p.rally) { e.ox = p.x; e.oz = p.z; }
+    if (p.hut) { p.hut.roof = e; e.hutRef = p.hut; }
+    mesh.setColorAt(i, tint); ents.push(e); if (p.lit) e.eternal = true;
+    if (p.hangs) { e.towels = []; for (let k = 0; k < p.hangs; k++) e.towels.push({ k, x: p.x - 1.8 + k * 1.2, z: p.z }); }
+  });
 }
-const pm = [inst(PERSON.skin(), PEOPLE_N), inst(PERSON.suit(), PEOPLE_N), inst(PERSON.arm(), PEOPLE_N * 2), inst(PERSON.leg(), PEOPLE_N * 2)];
-L.people.forEach((p, i) => {
-  const s = 0.92 + rng() * 0.2, skin = PERSON.skins[Math.floor(rng() * PERSON.skins.length)], suit = PERSON.suits[Math.floor(rng() * PERSON.suits.length)];
-  pm[0].setColorAt(i, colour.set(skin)); pm[1].setColorAt(i, colour.set(suit)); for (const k of [0, 1]) { pm[2].setColorAt(i * 2 + k, colour.set(skin)); pm[3].setColorAt(i * 2 + k, colour.set(skin)); }
-  ents.push({ person: true, i, x: p.x, z: p.z, y: p.lie ? 0.22 : 0.85 * s, hy: 0.85 * s, h: 1.7 * s, long: 0.85 * s, thin: 0.16, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.lie ? 'lie' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, label: PERSON.labels[i % PERSON.labels.length], need: PERSON.need, gain: PERSON.gain, foot: PERSON.foot, pitch: 150 + rng() * 240, phase: rng() * 9, next: rng() * 3, dirty: true });
-});
-const tower = ents.find(e => e.T === PROPS.tower);
+const crowd = createPeople(L.people, inst, rng); ents.push(...crowd.people);
+const tower = ents.find(e => e.T === PROPS.tower), guard = ents.find((e, i) => e.person && L.people[e.i].guard), stuck = [], loo = ents.find(e => e.T === PROPS.loo), looMan = ents.find(e => e.person && L.people[e.i].inLoo);
+const gary = ents.find(e => e.person && L.people[e.i].gary), fin = ents.find(e => e.T === PROPS.fin);
+
+// ---------- Cloth and fire
+const cloth = createCloth(scene, dissolve(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))), fire = createFire(scene);
+for (const line of ents.filter(e => e.towels)) line.towels = line.towels.map(t => { // washing on the line
+  const tint = PROPS.towel.tints[(t.k + line.i * 2) % 4], e = { T: PROPS.towel, mesh: null, tint: new THREE.Color(tint), x: t.x, z: t.z, y: 1.1, hy: 0.85, h: 1.7, half: [0.45, 0.85, 0.05], long: 0.85, thin: 0.03, s: 1, yaw: 0, q: new THREE.Quaternion(), st: 'hang', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: 'Somebody’s good towel', need: 0.62, gain: 0.02, foot: 0.4, phase: rng() * 9, scene: 'laundry', heat: 0, burn: 0, char: 0, fit: 1 };
+  e.cloth = cloth.add(tint, (x, y, v) => v.set(t.x + x * 0.95, 1.98 - y * 1.7, t.z + 0.02)); ents.push(e); return e; });
+const FLAMMABLE = ents.filter(e => e.T?.mat), burning = new Set(), CHAR = new THREE.Color(0x241c1a); let fireT = 0, ballHot = 0, smokeT = 0;
+function ignite(e) {
+  const M = MATERIALS[e.T?.mat]; if (!M || e.burn > 0 || e.char >= 1 || e.st === 'hidden' || burning.size > 60) return;
+  e.burn = e.fuel = M.fuel * (0.8 + Math.random() * 0.4) * Math.min(1.6, 0.6 + e.long * 0.3); burning.add(e); sfx.whoosh();
+  if (burning.size === 6) announce('fire'); if (e.T.boom) fireworks(e);
+}
+function douse(e) { e.burn = 0; e.heat = 0; burning.delete(e); }
+function tickFire(dt) {
+  ballHot = 0; fireT -= dt; smokeT -= dt; const spread = fireT <= 0; if (spread) fireT = 0.2;
+  const wet = ball.z > L.sea + 1; let hissed = false;
+  for (const e of burning) {
+    if (e.st === 'stuck') { if (wet) { douse(e); hissed = true; world.cloud(e.x, e.y, e.z, 2, 0.3, 1, [0xffffff], 2); continue; } ballHot++; }
+    e.burn -= dt; const k = 1 - Math.max(0, e.burn) / e.fuel; if (k - e.char > 0.05 || e.burn <= 0) { e.char = Math.min(1, k); recolour(e); }
+    if (e.burn <= 0) { burning.delete(e); continue; }
+    if (smokeT <= 0 && Math.random() < 0.35) world.cloud(e.x, e.y + e.hy, e.z, 1, 0.12 + e.long * 0.12, 0.4, [0x8f8088, 0xa9989c, 0x75686f], 2);
+    if (!spread) continue;
+    const reach = 1.5 + e.long * 0.7;
+    for (const o of FLAMMABLE) { // heat its neighbours until they catch
+      if (o.burn > 0 || o.char >= 1 || o.st === 'hidden') continue; const d = Math.hypot(o.x - e.x, o.z - e.z) - o.foot * 0.6; if (d > reach || Math.abs(o.y - e.y) > reach + 1.5) continue;
+      const M = MATERIALS[o.T.mat]; o.heat += 330 * 0.2 * M.burn * (1 - Math.max(0, d) / reach) * (0.5 + Math.random()); if (o.heat > M.ignite) ignite(o);
+    }
+  }
+  if (spread) for (const e of ents) if (e.eternal && e.st === 'stuck' && !wet) for (const o of stuck) if (o.T?.mat && o.char < 1 && !o.burn && Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) < 1.1 + ball.r * 0.3) { o.heat += 40; if (o.heat > MATERIALS[o.T.mat].ignite) ignite(o); }
+  if (smokeT <= 0) smokeT = 0.12; if (hissed) { sfx.steam(); if (ballHot === 0) for (const e of stuck) if (e.eternal) e.eternal = false; }
+}
+function recolour(e) { if (e.cloth) cloth.paint(e.cloth, e.char); if (e.mesh) { e.mesh.setColorAt(e.i, colour.copy(e.tint).lerp(CHAR, e.char)); e.mesh.instanceColor.needsUpdate = true; } }
+function drawFire(dt) {
+  fire.begin(dt);
+  for (const e of ents) if (e.eternal && e.st !== 'hidden') fire.flame(e.x, e.y + e.hy * 0.9, e.z, 0.5, e.phase);
+  for (const e of burning) {
+    const k = Math.min(1, e.burn / e.fuel * 2.5) * Math.min(1, (e.fuel - e.burn) * 1.5), n = Math.min(4, 1 + Math.floor(e.long * 1.3)), size = Math.min(2.6, 0.55 + e.long * 0.65) * (e.st === 'stuck' ? e.fit : 1) * k;
+    for (let i = 0; i < n; i++) { const a = Math.sin(e.phase * 9 + i * 2.4), b = Math.cos(e.phase * 5 + i * 1.7); v1.set(a * e.half[0] * 0.75, b * e.half[1] * 0.5 + e.half[1] * 0.3, Math.sin(i * 4 + e.phase) * e.half[2] * 0.7).multiplyScalar(e.st === 'stuck' ? e.fit : 1).applyQuaternion(e.q); fire.flame(e.x + v1.x, e.y + v1.y, e.z + v1.z, size, e.phase + i); }
+  }
+  fire.end();
+}
+const rockets = [];
+function fireworks(e) { if (e.boomed) return; e.boomed = true; for (let i = 0; i < 16; i++) rockets.push({ t: 0.2 + i * 0.32 + Math.random() * 0.2, e }); finishScene('fireworks'); }
+function tickRockets(dt) {
+  for (let i = rockets.length - 1; i >= 0; i--) { const k = rockets[i]; if ((k.t -= dt) > 0) continue; rockets.splice(i, 1);
+    const c = [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0x7dff8a][Math.random() * 5 | 0]; world.burst(ball.x + (Math.random() - 0.5) * (6 + ball.r * 5), 2.5 + ball.r + Math.random() * (2 + ball.r * 1.5), ball.z - 2 - Math.random() * (4 + ball.r * 3), 0.07 + ball.r * 0.035, 6 + ball.r * 2.2, c); sfx.rocket(); shake = Math.max(shake, 0.25); }
+}
 
 // ---------- Speech bubbles
+const HOT = ['Something’s burning.', 'Is it me? Am I burning?', 'WARM! WARM!', 'Has anyone got a sea?', 'I ordered mine rare.'];
 const says = Array.from({ length: 4 }, () => { const el = document.createElement('div'); el.className = 'say'; document.body.append(el); return { el, t: 0, e: null }; });
 const MUFFLED = ['mmmph!', 'mmf mmf', 'hrrmmgh', 'mpphhh!', 'mmrrf?', 'hmmnnngh'], CLEAR = ['Not again!', 'My sunscreen!', 'I had a booking!', 'Is this the queue?', 'Tell Linda!', 'I can see my hut!', 'Wheee?', 'Which way is up?', 'I’m on holiday!', 'Sand. Everywhere.'], FLEE = ['Nope!', 'BALL!', 'Run, Keith!', 'Not the towel!', 'It’s eating people!', 'Leg it!'], SMALL = ['Aww.', 'Cute ball.', 'Oi!', 'Watch it, pal.'];
 const pick = a => a[Math.random() * a.length | 0];
 function say(e, text, t = 1.3) { const s = says.find(s => s.t <= 0); if (!s || says.some(o => o.t > 0 && o.e === e)) return; s.e = e; s.t = t; s.el.textContent = text; }
 
 // ---------- Growing
-const tally = {}; let toastT = 0, state = 'menu', beaten = false, clock = 0, shake = 0, towerDown = false;
-function toast(t) { $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 1.6; }
+const tally = {}; let toastT = 0, personSaid = false, state = 'menu', beaten = false, clock = 0, shake = 0, towerDown = false;
+function toast(t) { if ($('toast').classList.contains('big')) return; $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 1.6; }
 function attach(e) {
   // Store where it hit in the ball's own frame, so it rolls with the ball for good.
   v1.set(e.x - ball.x, e.y - ball.y, e.z - ball.z); e.d = v1.length() || 1; v1.divideScalar(e.d);
   q1.copy(ball.q).invert(); e.dir = v1.clone().applyQuaternion(q1); e.lq = q1.clone().multiply(e.q);
 }
 function grow(g) { ball.grown += g; ball.squash = Math.min(0.12, ball.squash + 0.02); }
+// Scenes: enough of one gets rolled up and it is logged as a complaint.
+let complaints = 0; const SCENES = L.scenes, SCENE_N = Object.keys(SCENES).length;
+function finishScene(id) { const s = SCENES[id]; if (!s || s.done) return; s.done = true; complaints++; toast(s.title); toastT = 3; $('toast').classList.add('big'); sfx.fanfare(); if (s.line) announce(s.line); }
+function wreck(e) { const s = SCENES[e.scene]; if (!s || s.done) return; s.n = (s.n || 0) + 1; if (s.n >= (s.need || 1) && !(e.scene === 'fireworks' && !e.T?.boom) && !(e.scene === 'volley' && e.rally)) finishScene(e.scene); }
+// Throw something that was hidden (planks, roof pieces, a man on a toilet) into the world.
+function release(e, x, y, z, vx, vy, vz) { e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz; e.st = 'fall'; e.tum = e.person ? 0 : 4 + Math.random() * 6; e.dirty = true; e.yaw = Math.random() * 6; }
+function clothOn(e) { // a towel stops being a board and becomes a towel
+  if (!e.cloth) { q2.setFromEuler(eu.set(0, e.yaw, 0)); e.cloth = cloth.add(e.tint, (x, y, v) => v.set(x * 0.95, 0, (y - 0.5) * 1.75).applyQuaternion(q2).add(v2.set(e.x, 0.05, e.z))); if (e.cloth && e.char) cloth.paint(e.cloth, e.char); }
+  if (e.cloth) { cloth.stick(e.cloth, e.dir); e.cloth.gone = () => { e.cloth = null; }; }
+}
 function take(e) {
   attach(e); e.st = 'stuck'; e.fit = 1; grow(e.gain); sfx.pop(ball.r);
-  const key = e.person ? 'Very upset people' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label);
+  const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
-  if (e.person) { if (!sfx.classicScream()) sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (Math.random() < 0.5) say(e, pick(CLEAR)); }
+  if (e.T === PROPS.towel) clothOn(e);
+  if (e.towels) for (const t of e.towels) if (t.st === 'hang') take(t);
+  if (e.eternal) toast('Now it’s on fire'); else if (ballHot && e.T?.mat && Math.random() < 0.3) ignite(e);
+  if (e.T?.boom) ignite(e);
+  if (e === loo) { release(looMan, e.x, 1.5, e.z + 1, 1.5, 6.5, 3); say(looMan, 'I was READING!', 2.4); }
+  if (e === gary || e === fin) { const o = e === gary ? fin : gary; if (o.st !== 'stuck') take(o); }
+  if (e.person) { if (!personSaid) { personSaid = true; announce('person'); } if (!sfx.classicScream()) sfx.voice(e.pitch * 1.3, 0.9, false); e.next = 0.5 + Math.random(); if (Math.random() < 0.5) say(e, pick(CLEAR)); }
   if (e.T && e.gain >= 0.3) { sfx.thud(); shake = 0.35; }
-  if (e === tower) { towerDown = true; shake = 0.9; sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 90, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
+  if (e === tower) { towerDown = true; shake = 0.9; sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 60, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
 }
 const brickApi = {
   take(b) { attach(b); grow(BRICK.gain); sfx.crunch(0.8); tally.Bricks = (tally.Bricks || 0) + 1; if (Math.random() < 0.15) world.puff(b.x, b.y, b.z, 2, 0.14, 3, [b.H.color, 0xffe9cf]); if (bricks.stuck.length > MAX_BRICKS) bricks.hide(bricks.stuck.shift()); },
   land(b) { if (Math.random() < 0.1) { sfx.crunch(0.5); world.puff(b.x, 0.1, b.z, 2, 0.13, 2, [0xffe9cf]); } },
-  crumble(H, n) { sfx.crunch(1); shake = Math.max(shake, Math.min(0.4, n * 0.02)); },
+  crumble(H, n) { if (!H.said) { H.said = true; announce('hut'); } world.cloud(H.x + (Math.random() - 0.5) * H.w, 0.4, H.z + (Math.random() - 0.5) * H.d, Math.min(14, 3 + n / 3), 0.55, 4, [0xffe9cf, H.color, 0xf3d3b0], 0.8); sfx.crunch(1); shake = Math.max(shake, Math.min(0.4, n * 0.02)); },
   roof(e) { e.st = 'fall'; e.vy = 0; e.spin = 0.25; },
 };
 
 dissolve(mat); dissolve(bricks.material);
 
 // ---------- Ball movement
+// The big finish: it creaks, it leans, it goes. In slow motion.
+let topple = 0, slowmo = 0;
+function startTopple() { topple = 0.001; tower.st = 'topple'; sfx.creak(); sfx.whistle(); say(guard, 'Oh no no no no', 3); guard.scared = true; tower.bz = tower.z; }
+function tickTopple(dt) {
+  topple += dt; const t = Math.min(1, topple / 1.9), a = 1.5 * t * t * t, wob = Math.sin(topple * 26) * 0.02 * (1 - t);
+  tower.q.setFromAxisAngle(v1.set(1, 0, 0), -a); tower.q.multiply(q1.setFromAxisAngle(v2.set(0, 0, 1), wob)); v1.set(0, tower.hy, 0).applyQuaternion(tower.q); tower.y = v1.y; tower.z = tower.bz + v1.z; tower.custom = tower.dirty = true;
+  if (!tower.down) { v1.set(0, 3.5 + guard.hy, 1.6).applyQuaternion(tower.q); guard.y = v1.y; guard.z = tower.bz + v1.z; guard.dirty = true; }
+  if (Math.random() < 0.3) world.cloud(tower.x + (Math.random() - 0.5) * 4, 0.3, tower.bz, 1, 0.4, 2, [0xffe9cf]);
+  if (t < 1) return;
+  if (tower.down) { if (topple < 2.5) return; topple = 0; slowmo = 0.5; take(tower); for (const e of ents) if (e.T === PROPS.fence && e.st !== 'stuck') take(e); return; }
+  tower.down = true; sfx.crash(); shake = 1.1; world.cloud(0, 0.5, tower.z, 60, 1.1, 9, [0xffe9cf, 0xfdf6f5, 0xf3d3b0], 1.6);
+  let k = 0; for (const e of ents) if (e.forTower) release(e, tower.x + (Math.random() - 0.5) * 4, 1.2, tower.bz - (k++ % 9), (Math.random() - 0.5) * 11, 4 + Math.random() * 6, (Math.random() - 0.3) * 9);
+  release(guard, guard.x, 1.6, tower.bz + 1, 2.5, 7, 6); say(guard, 'I QUIT!', 2.4);
+}
+
 function moveBall(dt) {
-  const i = input.read(), r = ball.r, top = 4.2 + r * 3.1, playing = state === 'play', ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  const i = input.read(), r = ball.r, top = 4.0 + r * 2.8, playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   const wet = ball.z > L.sea ? 0.55 : 1, k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * (ball.air ? 0.3 : 1));
+  if (ball.z > L.sea && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); announce('sea'); } ball.wasWet = ball.z > L.sea;
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
   if (i.hop && playing && !ball.air) { ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
   i.hop = false;
@@ -122,29 +209,49 @@ function moveBall(dt) {
 function slam(v) {
   const r = ball.r; ball.squash = Math.min(0.3, v * 0.035); shake = Math.max(shake, Math.min(0.5, r * 0.13)); sfx.thud(Math.min(1, 0.3 + r * 0.3));
   world.puff(ball.x, 0.1, ball.z, 14, 0.06 + r * 0.08, 2 + r * 2, [0xf6d79c, 0xffe9b8]);
-  for (const e of ents) { if (e.st === 'stuck' || e.st === 'roof' || e === tower) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < r * 3.5 + 1 && e.long < r * 4) { e.wob = 1; e.wt = 0; if (e.st !== 'fall') { e.base = e.st; e.st = 'fall'; e.vy = 2 + r * 1.6 * (1 - d / (r * 3.5 + 1)); e.vx = e.vz = 0; } } }
+  for (const e of ents) { if (/stuck|roof|hidden|perch|topple|hang|buried/.test(e.st) || e === tower || e.rally || e.T?.sea) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < r * 3.5 + 1 && e.long < r * 4) { e.wob = 1; e.wt = 0; if (e.st !== 'fall') { e.base = e.st; e.st = 'fall'; e.vy = 2 + r * 1.6 * (1 - d / (r * 3.5 + 1)); e.vx = e.vz = 0; } } }
 }
 
 // ---------- Objects each frame
 function moveEnts(dt) {
   const r = ball.r, limit = L.half - 1.5;
   for (const e of ents) {
-    if (e.st === 'stuck' || e.st === 'roof') continue;
+    if (e.st === 'stuck' || e.st === 'roof' || e.st === 'hidden' || e.st === 'topple' || e.st === 'perch') continue;
+    if (e.rally) { const t = clock * 0.75, k = t % 1, side = Math.floor(t) % 2 ? 1 : -1; e.x = e.ox + side * (2.6 - 5.2 * k); e.y = 1.7 + 5.5 * k * (1 - k); e.z = e.oz + Math.sin(Math.floor(t) * 2.3) * (0.8 - k); e.yaw = clock * 5; e.dirty = true; }
+    if (e.T?.swims) { e.x = gary.x; e.z = gary.z - 0.35; e.dirty = true; }
     const dx = e.x - ball.x, dz = e.z - ball.z, d = Math.hypot(dx, dz) || 0.001;
-    if (e.st === 'fall') { e.vy -= 14 * dt; e.y += e.vy * dt; if (e.spin) { e.yaw += e.spin * dt; e.wob = 0.6; } const f = e.base === 'lie' ? 0.22 : e.hy; if (e.y <= f) { e.y = f; e.st = e.base || 'idle'; e.base = null; if (e.spin) { sfx.thud(); shake = 0.4; world.puff(e.x, 0.2, e.z, 26, 0.25, 6, [0xffe9b8, 0xf0c066]); e.spin = 0; } } e.dirty = true; }
-    if (d > r * 5 + 16) { if (e.person) e.far = true; continue; } e.far = false;
+    if (e.st === 'fall') {
+      e.vy -= 14 * dt; e.y += e.vy * dt; e.x += e.vx * dt; e.z += e.vz * dt; if (e.spin) { e.yaw += e.spin * dt; e.wob = 0.6; } if (e.tum) e.tx = (e.tx || 0) + e.tum * dt;
+      const f = e.person ? (e.base === 'lie' ? 0.22 : e.hy) : e.hy;
+      if (e.y <= f) { e.y = f;
+        if (e.tum && e.vy < -4) { e.vy *= -0.35; e.vx *= 0.6; e.vz *= 0.6; e.tum *= 0.6; }
+        else { e.st = e.person && !e.base ? 'flee' : e.base || 'idle'; e.base = null; e.vx = e.vz = e.tum = e.tx = 0; if (e.st === 'swim') e.y = e.home; }
+        if (e.T === PROPS.roof) { // the roof goes to pieces
+          sfx.crash(); shake = 0.55; world.cloud(e.x, 0.4, e.z, 34, 0.7, 7, [0xffe9b8, 0xf0c066, 0xffe9cf]); const H = bricks.huts.indexOf(e.hutRef); e.st = 'hidden'; e.dirty = true;
+          for (const s of ents) if (s.T === PROPS.shard && s.hut === H && s.st === 'hidden') { const a = Math.random() * 6.28, v = 2 + Math.random() * 4; s.char = e.char; if (s.char) recolour(s); release(s, e.x + Math.cos(a), 0.9, e.z + Math.sin(a), Math.cos(a) * v, 3 + Math.random() * 4, Math.sin(a) * v); if (e.burn > 0) ignite(s); }
+          douse(e); continue;
+        } }
+      e.dirty = true;
+    }
+    if (e.T === PROPS.roof) continue;
+    if (d > r * 5 + 18) { if (e.person) e.far = true; continue; } e.far = false;
     // Reactions
-    if (e.person && e.st !== 'fall') {
-      const scary = r > 0.62 && d < r * 3 + 3.2;
-      if (scary && e.st !== 'flee') { e.st = 'flee'; e.y = e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.35) say(e, pick(FLEE), 1); if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
-      if (e.st === 'flee') { if (d > r * 3 + 9) e.st = 'idle'; else { const sp = 2.3 + r * 0.7, w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; } }
+    const indoors = e.hut !== undefined && e.person && bricks.huts[e.hut].left > bricks.huts[e.hut].total * 0.7;
+    if (e.person && e.st !== 'fall' && !indoors) {
+      const scary = (r > 0.62 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
+      if (e.st === 'buried') e.scared = scary;
+      else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.35) say(e, pick(ballHot ? HOT : FLEE), 1); if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
+      if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase); e.yaw = a + 1.57; e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
-    e.x = THREE.MathUtils.clamp(e.x, -limit, limit); if (e.z < L.wall + 1 || e.z > L.near - 1) e.z = THREE.MathUtils.clamp(e.z, L.wall + 1, L.near - 1);
+    e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
+    const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
+    if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
+    if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Contact
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.72) : touch, gap = ball.y - r;
     if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy && e.y - e.hy < ball.y + r) {
-      if (r >= e.need) { take(e); continue; }
-      if (!e.T?.flat && e.st !== 'lie') {
+      if (r >= e.need) { if (e === tower) startTopple(); else take(e); continue; }
+      if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
         const nx = -dx / d, nz = -dz / d, push = reach + e.foot - d; ball.x += nx * push; ball.z += nz * push;
         const v = ball.vx * nx + ball.vz * nz; if (v < 0) { ball.vx -= 1.5 * v * nx; ball.vz -= 1.5 * v * nz; if (v < -1) { e.wob = 1; e.wt = 0; ball.squash = 0.1; sfx.thud(0.3); if (e.person) { say(e, pick(SMALL)); sfx.voice(e.pitch, 0.8, false); } } }
       }
@@ -152,17 +259,11 @@ function moveEnts(dt) {
     if (e.wob > 0) { e.wob = Math.max(0, e.wob - dt * 1.3); e.wt += dt; e.dirty = true; }
   }
 }
-const limb = (e, k) => { // [swing x, spread z]
-  const t = clock, p = e.phase + k * 1.9, side = k % 2 ? 1 : -1;
-  if (e.st === 'stuck') return k < 2 ? [Math.sin(t * 13 + p) * 1.1, side * (1.7 + Math.sin(t * 9 + p) * 0.9)] : [Math.sin(t * 12 + p) * 0.9, side * (0.35 + 0.25 * Math.sin(t * 7 + p))];
-  if (e.st === 'flee' || e.st === 'fall') return k < 2 ? [Math.sin(t * 15 + p) * 0.6, side * (2.7 + Math.sin(t * 11 + p) * 0.35)] : [Math.sin(t * 17 + (k - 2) * Math.PI) * 1, 0];
-  if (e.st === 'lie') return k < 2 ? [0, side * (k ? 2.5 : 0.35)] : [0, side * 0.12];
-  return k === 1 && Math.sin(t * 0.5 + e.phase) > 0.4 ? [0, 2.6 + Math.sin(t * 8) * 0.35] : [Math.sin(t * 1.5 + p) * 0.12, k < 2 ? side * 0.15 : 0];
-};
 let bounce = 0;
 function writeEnts(dt) {
   const r = ball.r, cy = ball.y + ball.lift; let low = 0;
   for (const e of ents) {
+    if (e.st === 'hidden' && !e.dirty) continue;
     if (e.st === 'stuck') {
       const fit = Math.min(1, r * 0.85 / e.long); e.fit += (fit - e.fit) * Math.min(1, dt * 5); // giant things squash to fit until you outgrow them
       const want = r + e.thin * e.fit * 0.55; e.d += (want - e.d) * Math.min(1, dt * 9);
@@ -170,17 +271,16 @@ function writeEnts(dt) {
       if (e.long > r * 0.3) low = Math.max(low, -(e.y - e.thin));
       if (e.person && (e.next -= dt) <= 0 && state === 'play') { // Muffled underneath, clear on top.
         const up = THREE.MathUtils.clamp((e.y - cy) / r * 0.5 + 0.5, 0, 1); e.next = 1.6 + Math.random() * 3.5;
-        sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (Math.random() < 0.55) say(e, up < 0.55 ? pick(MUFFLED) : pick(CLEAR)); }
+        sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (Math.random() < 0.55) say(e, up < 0.55 ? pick(MUFFLED) : ballHot ? pick(HOT) : pick(CLEAR)); }
     } else {
       if (e.person ? e.far && !e.dirty : !e.dirty) continue;
-      const w = e.wob * Math.sin(e.wt * 22) * 0.3; e.q.setFromEuler(eu.set(e.st === 'lie' ? -1.57 : e.st === 'flee' ? 0.18 : w, e.yaw, w * 0.8, 'YXZ')); e.dirty = false;
+      if (!e.custom) { const w = e.wob * Math.sin(e.wt * 22) * 0.3; e.q.setFromEuler(eu.set(e.st === 'lie' ? -1.57 : e.st === 'flee' ? 0.18 : w + (e.tx || 0), e.yaw, w * 0.8, 'YXZ')); } e.dirty = false;
     }
-    m1.compose(v2.set(e.x, e.y + (e.st === 'flee' ? Math.abs(Math.sin(clock * 17)) * 0.12 : 0), e.z), e.q, v1.setScalar(e.s * (e.st === 'stuck' ? e.fit : 1)));
-    if (!e.person) { e.mesh.setMatrixAt(e.i, m1); e.mesh.instanceMatrix.needsUpdate = true; continue; }
-    pm[0].setMatrixAt(e.i, m1); pm[1].setMatrixAt(e.i, m1);
-    for (let k = 0; k < 4; k++) { const [a, b] = limb(e, k), j = PERSON.joints[k]; m2.compose(v2.set(j[0], j[1], 0), q2.setFromEuler(eu.set(a, 0, b, 'ZXY')), one).premultiply(m1); pm[k < 2 ? 2 : 3].setMatrixAt(e.i * 2 + k % 2, m2); }
+    if (e.person) { crowd.write(e, clock); continue; }
+    if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
+    m1.compose(v2.set(e.x, e.y, e.z), e.q, v1.setScalar(k)); e.mesh.setMatrixAt(e.i, m1); e.mesh.instanceMatrix.needsUpdate = true;
   }
-  for (const m of pm) m.instanceMatrix.needsUpdate = true;
+  crowd.flush(); cloth.draw();
   for (const b of bricks.stuck) { b.d += (r + 0.1 - b.d) * Math.min(1, dt * 9); v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
   bricks.flush();
   // Lumpy ride: big things underneath lift the ball a little.
@@ -188,56 +288,63 @@ function writeEnts(dt) {
 }
 
 // ---------- Camera and HUD
-const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3;
+const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, cine = 0;
 function placeCam(dt) {
   const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu'; zoom += (ball.r - zoom) * (1 - Math.exp(-dt * 2));
-  const D = ((menu ? 3.4 : 2.6) + zoom * 5.2) * tall; look.lerp(v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - zoom), k);
-  camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.52), look.z + D * 0.92); camera.position.copy(camAt);
+  const D = ((menu ? 3.4 : 2.6) + zoom * 5.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
+  look.lerp(film ? v1.set(0, 2.8, L.wall - 2.5) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.5 - zoom * 1.7), k);
+  camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.46), look.z + D * 1.04); camera.position.copy(camAt).lerp(v1.set(17 * tall, 10, L.wall + 4), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
   camera.lookAt(look);
 }
 function hud(dt) {
-  const cm = ball.r * 200; $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';
+  const cm = ball.r * 200; $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
   $('goaltext').textContent = !towerDown ? ball.r >= L.goal ? L.goalText + '. Now!' : `${L.goalText} at ${(L.goal * 2).toFixed(1)}\u00a0m` : beaten ? 'Roll free' : 'Tower down! Head for the snow';
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
-  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
-  for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.2), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > 76 ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
+  if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
+  for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > (speaking() ? 175 : 90) ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
+}
+let chatT = 2, quiet = 0;
+function chatter(dt) { // the nearest person with something to say, says it
+  if ((chatT -= dt) > 0) return; chatT = 1.6 + Math.random() * 1.6; let best = null, bd = 9 + ball.r * 3;
+  for (const e of ents) { if (!e.lines || /stuck|flee|fall|hidden/.test(e.st) || e.z > ball.z + 2) continue; if (e.hut !== undefined && bricks.huts[e.hut].left > bricks.huts[e.hut].total * 0.8) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z) * (e.last ? 1.8 : 1); if (d < bd) { bd = d; best = e; } }
+  if (best) { best.last = true; say(best, pick(best.lines), 2.2); }
 }
 function step(dt) {
-  clock += dt;
+  clock += dt; if (state === 'play') { chatter(dt); quiet += dt; if (quiet > 75) announce('idle'); if (ball.r > 1) announce('big'); if (ball.r > 2.6) announce('gate'); if (towerDown) announce('tower'); }
   if (state !== 'done') {
-    moveBall(dt); moveEnts(dt); bricks.update(dt, ball, brickApi);
+    if (topple) tickTopple(dt); moveBall(dt); moveEnts(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 5);
     if (!beaten && towerDown && ball.z < L.finish) finish();
   }
   ball.squash += -ball.squash * Math.min(1, dt * 7);
 }
 function draw(dt) {
-  writeEnts(dt);
+  writeEnts(dt); drawFire(dt); tickTannoy(dt);
   const s = ball.squash * Math.cos(clock * 24), r = ball.r; ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
-  placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = r;
+  placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
   world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); renderer.render(scene, camera);
 }
 function finish() {
   beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
-  $('done').hidden = false; $('keep').focus();
+  $('score').textContent = `${complaints} of ${SCENE_N} complaints received`; $('done').hidden = false; $('keep').focus();
 }
-$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); };
+$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); announce('start'); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
-$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); b.blur(); };
+$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); if (m) hush(); b.blur(); };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // Fixed physics step so it plays the same on every screen. Resolution drops if the phone struggles.
 let last = performance.now(), acc = 0, slow = 0; const STEP = 1 / 60;
 function loop(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; acc += dt; while (acc >= STEP) { step(STEP); acc -= STEP; }
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; slowmo = Math.max(0, slowmo - dt); acc += dt * (topple ? 0.62 : slowmo > 0 ? 0.35 : 1); while (acc >= STEP) { step(STEP); acc -= STEP; }
   draw(Math.max(dt, 0.001)); slow = slow * 0.97 + dt * 0.03;
   if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   requestAnimationFrame(loop);
 }
 for (const e of ents) e.far = false;
-window.game = { ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
+window.game = { cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return towerDown; } };
 requestAnimationFrame(loop);

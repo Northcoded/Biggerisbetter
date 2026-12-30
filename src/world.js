@@ -63,22 +63,31 @@ export function createWorld(scene, L) {
   const sm = new THREE.Mesh(build(solid, false), new THREE.MeshLambertMaterial({ vertexColors: true })); sm.castShadow = sm.receiveShadow = true; scene.add(sm);
 
   // Particles
-  const N = 260, pts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial(), N), ps = Array.from({ length: N }, () => ({ life: 0 }));
+  const N = 560, pts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ emissive: 0x332211 }), N), ps = Array.from({ length: N }, () => ({ life: 0 }));
   pts.frustumCulled = false; scene.add(pts); let pi = 0; const m = new THREE.Matrix4(), col = new THREE.Color(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), psv = new THREE.Vector3();
   for (let i = 0; i < N; i++) { pts.setMatrixAt(i, m.makeScale(0, 0, 0)); pts.setColorAt(i, col.set(W)); }
   function puff(x, y, z, n, size, power, colors) {
-    while (n-- > 0) { const p = ps[pi], t = Math.random() * 6.28, s = Math.random() * power; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(t) * s; p.vz = Math.sin(t) * s; p.vy = power * (0.5 + Math.random()); p.s = size * (0.5 + Math.random()); p.life = p.max = 0.5 + Math.random() * 0.5; pts.setColorAt(pi, col.set(colors[Math.random() * colors.length | 0])); pi = (pi + 1) % N; }
+    while (n-- > 0) { const p = ps[pi], t = Math.random() * 6.28, s = Math.random() * power; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(t) * s; p.vz = Math.sin(t) * s; p.vy = power * (0.5 + Math.random()); p.g = 9; p.drag = 0; p.s = size * (0.5 + Math.random()); p.life = p.max = 0.5 + Math.random() * 0.5; pts.setColorAt(pi, col.set(colors[Math.random() * colors.length | 0])); pi = (pi + 1) % N; }
+    pts.instanceColor.needsUpdate = true;
+  }
+  // Slow, hanging clouds (dust, smoke, steam) and firework bursts.
+  function cloud(x, y, z, n, size, spread, colors, rise = 1) {
+    while (n-- > 0) { const p = ps[pi], t = Math.random() * 6.28, s = Math.sqrt(Math.random()) * spread; p.x = x + Math.cos(t) * s * 0.4; p.y = y; p.z = z + Math.sin(t) * s * 0.4; p.vx = Math.cos(t) * s; p.vz = Math.sin(t) * s; p.vy = rise * (0.6 + Math.random()); p.g = -0.4; p.drag = 1.6; p.s = size * (0.5 + Math.random()); p.life = p.max = 0.9 + Math.random() * 1.1; pts.setColorAt(pi, col.set(colors[Math.random() * colors.length | 0])); pi = (pi + 1) % N; }
+    pts.instanceColor.needsUpdate = true;
+  }
+  function burst(x, y, z, size, power, color) {
+    for (let i = 0; i < 42; i++) { const p = ps[pi], a = i * 2.4, h = 1 - (i + 0.5) / 21, q = Math.sqrt(1 - h * h), s = power * (0.85 + Math.random() * 0.3); p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * q * s; p.vy = h * s; p.vz = Math.sin(a) * q * s; p.g = 2.5; p.drag = 1.8; p.s = size; p.life = p.max = 1 + Math.random() * 0.6; pts.setColorAt(pi, col.set(i % 5 ? color : 0xffffff)); pi = (pi + 1) % N; }
     pts.instanceColor.needsUpdate = true;
   }
   function update(dt, x, z, r, cam) {
     time.value += dt; frame++;
     if (dirty && frame % 3 === 0) { tex.needsUpdate = true; dirty = false; }
-    for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; p.life -= dt; p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt; pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
+    for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt; pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
     pts.instanceMatrix.needsUpdate = true;
     const e = 9 + r * 9, sh = sun.shadow.camera;
     if (Math.abs(sh.right - e) > e * 0.04) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 160; sh.updateProjectionMatrix(); }
     sun.target.position.set(x, 0, z - r * 2); sun.position.set(x - 34, 46, z - r * 2 + 20);
     sky.position.copy(cam);
   }
-  return { update, draw, puff };
+  return { update, draw, puff, cloud, burst };
 }

@@ -14,16 +14,22 @@
   canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   #top { position:fixed; top:calc(12px + env(safe-area-inset-top)); left:14px; right:14px; display:flex; align-items:flex-start; gap:12px; pointer-events:none; }
   #size { font-size:38px; line-height:1; font-weight:800; color:var(--paper); text-shadow:0 2px 0 var(--ink); min-width:120px; font-variant-numeric:tabular-nums; }
-  #goal { flex:1; max-width:340px; margin-left:auto; text-align:right; font-size:14px; font-weight:700; color:var(--paper); text-shadow:0 1px 0 var(--ink); }
+  #goal { flex:1; max-width:340px; margin-left:auto; text-align:right; font-size:14px; font-weight:800; color:var(--paper); }
+  #goal, #scenes { text-shadow:0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink), 0 2px 3px rgba(74,36,24,.6) !important; }
   #bar { height:12px; border-radius:6px; background:rgba(74,36,24,.45); margin-top:6px; overflow:hidden; }
   #fill { height:100%; width:100%; transform-origin:left; transform:scaleX(0); background:var(--hot); }
   button { font:inherit; color:var(--ink); background:var(--paper); border:0; border-radius:12px; cursor:pointer; min-height:44px; min-width:44px; }
   button:focus-visible { outline:3px solid var(--hot); outline-offset:2px; }
   #mute { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); padding:0 14px; font-size:14px; }
   #toast { position:fixed; left:14px; bottom:calc(20px + env(safe-area-inset-bottom)); max-width:65vw; font-size:19px; font-weight:800; color:var(--paper); text-shadow:0 2px 0 var(--ink); pointer-events:none; transition:opacity .3s; }
+  #toast.big { font-size:26px; line-height:1.05; color:#ffc21f; }
   .say { position:fixed; left:0; top:0; background:var(--paper); padding:4px 10px; border-radius:12px; font-size:14px; font-weight:800; pointer-events:none; white-space:nowrap; opacity:0; }
   #stick { position:fixed; width:110px; height:110px; margin:-55px; border-radius:50%; border:3px solid rgba(255,246,226,.7); pointer-events:none; display:none; }
   #knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px; border-radius:50%; background:var(--paper); }
+  #tannoy { position:fixed; left:14px; right:14px; top:calc(86px + env(safe-area-inset-top)); max-width:440px; margin:0 auto; background:var(--ink); color:var(--paper); border-radius:12px; padding:10px 14px; font-size:15px; line-height:1.35; font-weight:700; pointer-events:none; opacity:0; transform:translateY(-10px); transition:opacity .25s, transform .25s; }
+  #tannoy.on { opacity:1; transform:none; }
+  #tannoy b { color:#ffc21f; font-weight:800; }
+  #scenes { font-size:14px; font-weight:800; color:var(--paper); text-shadow:0 1px 0 var(--ink); margin-top:4px; }
   .panel { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; pointer-events:none; }
   .panel[hidden] { display:none; }
   h1 { margin:0; font-size:clamp(52px,15vw,120px); line-height:.86; font-weight:900; letter-spacing:-.03em; color:var(--paper); text-shadow:0 5px 0 var(--ink); text-wrap:balance; }
@@ -39,7 +45,8 @@
 </head>
 <body>
 <canvas id="game" aria-label="Bigger is Better game view"></canvas>
-<div id="top"><div id="size"></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div></div></div>
+<div id="top"><div><div id="size"></div><div id="scenes"></div></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div></div></div>
+<div id="tannoy" aria-live="polite"><b>Bing bong. </b><span></span></div>
 <div id="toast"></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="mute" aria-pressed="false">Sound on</button>
@@ -48,7 +55,7 @@
   <div><p>Drag to roll. Tap to hop.<br>Keyboard: arrows or WASD, space to hop.</p><button id="go">Roll</button></div>
 </section>
 <section id="done" class="panel" hidden><div id="card">
-  <h2>Beach: flattened</h2><ul id="tally"></ul>
+  <h2>Beach: flattened</h2><p id="score" style="margin:8px 0 0;font-size:15px"></p><ul id="tally"></ul>
   <p style="margin:0 0 16px">The snow resort is next. It isn't built yet, so enjoy the wreckage.</p>
   <button id="keep">Keep rolling</button></div></section>
 <script type="module" src="/src/main.js"></script>

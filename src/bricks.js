@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 const BW = 0.62, BH = 0.31, BD = 0.31;
 const REST = 0, WAIT = 1, FALL = 2, LOOSE = 3, STUCK = 4, GONE = 5;
-export const BRICK = { need: 1.25, gain: 0.016, h: BH };
+export const BRICK = { need: 1.25, gain: 0.0095, h: BH };
 
 export function createBricks(scene, huts, L) {
   const list = [], hutsOut = [];

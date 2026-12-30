@@ -25,6 +25,7 @@ export function startAudio() {
   l.frequency.value = 0.12; lg.gain.value = 0.022; l.connect(lg).connect(g.gain);
   s.connect(f).connect(g).connect(master); s.start(); l.start();
 }
+export const isMuted = () => muted;
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.03); }
 
 function env(peak, t, dur) {
@@ -83,6 +84,27 @@ export function voice(pitch, clarity, long) {
   for (const fq of v) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fq * (0.55 + clarity * 0.45); b.Q.value = 5; o.connect(b).connect(lp); }
   lp.connect(g).connect(master);
   o.start(t); wob.start(t); o.stop(t + dur + 0.05); wob.stop(t + dur + 0.05);
+}
+function tone(type, f0, f1, dur, vol, at = 0, filter) {
+  if (!ctx) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = env(vol, t, dur); o.type = type;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  if (filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; o.connect(f).connect(g); } else o.connect(g);
+  g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+function hiss(type, f0, f1, dur, vol, at = 0) {
+  if (!ctx) return; const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = env(vol, t, dur); s.buffer = noise; s.loop = true; f.type = type;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+export const bingBong = () => { tone('sine', 660, 655, 0.7, 0.14); tone('sine', 524, 520, 0.9, 0.14, 0.32); };
+export const creak = () => { for (let i = 0; i < 9; i++) tone('sawtooth', 90 + i * 14 + Math.random() * 40, 60 + Math.random() * 60, 0.12, 0.09, i * 0.17, 900); };
+export const whistle = () => { for (let i = 0; i < 6; i++) tone('sine', 2700 + (i % 2) * 220, 2650 + (i % 2) * 220, 0.13, 0.05, i * 0.1); };
+export const splash = v => hiss('lowpass', 2600, 300, 0.7, 0.16 * v);
+export const steam = () => hiss('highpass', 3000, 1500, 1.4, 0.14);
+export const whoosh = () => hiss('bandpass', 300, 1400, 0.5, 0.12);
+export const rocket = () => { hiss('bandpass', 700, 3200, 0.45, 0.06); tone('sine', 160, 40, 0.4, 0.3, 0.45); hiss('highpass', 2500, 5000, 0.7, 0.07, 0.5); };
+export const crash = () => { hiss('lowpass', 1800, 120, 1.6, 0.4); tone('sine', 90, 28, 0.9, 0.5); };
+export function playClip(key) { // tannoy lines, squeezed through a small tin speaker
+  if (!ctx || !clips[key]) return false; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); s.buffer = clips[key][0]; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.7; s.connect(f).connect(master); s.start(); return true;
 }
 // The old-movie scream. Rare on purpose: never twice within 35 seconds.
 let lastClassic = -20;
