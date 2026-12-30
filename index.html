@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bigger is Better</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #eef4fb; font-family: system-ui, sans-serif; }
+    #hud { position: fixed; top: 12px; left: 12px; z-index: 2; font-size: 16px; color: #222; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 6px 12px; }
+    #hint { position: fixed; bottom: 12px; left: 12px; z-index: 2; font-size: 13px; color: #555; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <div id="hud" aria-live="polite">Size 0.50 · Bricks 0</div>
+  <div id="hint">Arrow keys or WASD to roll. Click the scene first.</div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
