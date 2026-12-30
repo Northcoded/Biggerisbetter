@@ -1,0 +1,89 @@
+// Characters with real skeletons, drawn in batches. Tripo made the models, bones and run/look-around moves;
+// the flailing, sitting, swimming and general despair are worked out here, bone by bone.
+import * as THREE from 'three';
+import { bytes, surface, ACTOR_LAYER } from './look.js';
+import binUrl from './models/actors.bin?inline';
+import MAN from './models/actors.json';
+const buf = bytes(binUrl).buffer, S = Math.sin, WIDE = 33 * 3;
+
+const skinHead = `attribute vec4 bon, wts; uniform highp sampler2D tBones; mat4 bones(){ int row=gl_InstanceID; vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.);
+  for(int i=0;i<4;i++){ float w=wts[i]; if(w<=0.) continue; int x=int(bon[i]+.5)*3; a+=w*texelFetch(tBones,ivec2(x,row),0); b+=w*texelFetch(tBones,ivec2(x+1,row),0); c+=w*texelFetch(tBones,ivec2(x+2,row),0); } return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }`;
+function skinned(m, tex, lit) {
+  const base = m.onBeforeCompile; m.customProgramCacheKey = () => 'actor' + lit;
+  m.onBeforeCompile = sh => { base?.call(m, sh); sh.uniforms.tBones = { value: tex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + skinHead + (lit ? '\nattribute float look;' : '')).replace('void main() {', 'void main() {\n mat4 B=bones();')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal=mat3(B)*objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed=(B*vec4(transformed,1.)).xyz;').replace('vSurf=surf;', 'vSurf=look;'); };
+  return m;
+}
+
+function load(name, count, scene) {
+  const m = MAN[name], g = new THREE.BufferGeometry(), P = new Float32Array(buf, m.p, m.n * 3), n8 = new Int8Array(buf, m.nr, m.n * 3), u = new Uint16Array(buf, m.uv, m.n * 2);
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n8, v => v / 127), 3)); g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(u, v => v / 65535), 2));
+  g.setAttribute('bon', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.b, m.n * 4)), 4)); g.setAttribute('wts', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.w, m.n * 4), v => v / 255), 4)); g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(m.n), 1));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, m.ix, m.i), 1)); const look = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); g.setAttribute('look', look);
+  const data = new Float32Array(WIDE * count * 4), tex = new THREE.DataTexture(data, WIDE, count, THREE.RGBAFormat, THREE.FloatType);
+  const mesh = new THREE.InstancedMesh(g, skinned(surface({ side: THREE.DoubleSide }), tex, 1), count); mesh.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), tex, 0);
+  mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.n = 0; scene.add(mesh);
+  const clips = {}; for (const k in m.clips) { const c = m.clips[k]; clips[k] = { ...c, q: new Int16Array(buf, c.q, c.nf * m.par.length * 4), t: new Float32Array(buf, c.t, c.nf * 3) }; }
+  const id = Object.fromEntries(m.bones.map((b, i) => [b, i])), piv = m.piv.map(p => new THREE.Vector3(...p));
+  // How far each limb is from hanging straight down in the modelled pose.
+  const hang = (a, b) => new THREE.Quaternion().setFromUnitVectors(piv[id[b]].clone().sub(piv[id[a]]).normalize(), new THREE.Vector3(0, -1, 0));
+  const rest = m.bones.includes('Hip') ? { L: hang('L_Upperarm', 'L_Hand'), R: hang('R_Upperarm', 'R_Hand'), l: hang('L_Thigh', 'L_Foot'), r: hang('R_Thigh', 'R_Foot') } : null;
+  return { m, mesh, tex, data, look, clips, id, piv, rest, wq: m.par.map(() => new THREE.Quaternion()), wp: m.par.map(() => new THREE.Vector3()), tq: m.par.map(() => new THREE.Quaternion()) };
+}
+
+export function createActors(scene, counts) {
+  const A = {}; for (const k in counts) if (counts[k]) A[k] = load(k, counts[k], scene);
+  const eu = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4();
+  function clip(a, name, t) { // sample a recorded move into tq, returns the height bob
+    const c = a.clips[name], n = a.tq.length, f = ((t / c.dur) % 1 + 1) % 1 * c.nf, i = Math.floor(f) % c.nf, j = (i + 1) % c.nf, w = f - Math.floor(f), Q = c.q;
+    for (let b = 0; b < n; b++) { let x = (i * n + b) * 4, y = (j * n + b) * 4; a.tq[b].set(Q[x] / 32767, Q[x + 1] / 32767, Q[x + 2] / 32767, Q[x + 3] / 32767).slerp(q.set(Q[y] / 32767, Q[y + 1] / 32767, Q[y + 2] / 32767, Q[y + 3] / 32767), w); }
+    return c.t[i * 3 + 1] * (1 - w) + c.t[j * 3 + 1] * w;
+  }
+  const bend = (a, bone, x, y = 0, z = 0) => a.tq[a.id[bone]].setFromEuler(eu.set(x, y, z, 'ZXY'));
+  const limb = (a, bone, rest, x, z) => bend(a, bone, x, 0, z).multiply(a.rest[rest]);
+  const arms = (a, x0, z0, x1, z1, f0 = 0, f1 = f0) => { limb(a, 'L_Upperarm', 'L', x0, z0); limb(a, 'R_Upperarm', 'R', x1, -z1); bend(a, 'L_Forearm', -f0); bend(a, 'R_Forearm', -f1); };
+  const legs = (a, x0, z0, x1, z1, k0 = 0, k1 = k0) => { limb(a, 'L_Thigh', 'l', x0, z0); limb(a, 'R_Thigh', 'r', x1, -z1); bend(a, 'L_Calf', k0); bend(a, 'R_Calf', k1); };
+  function pose(a, e, t) {
+    const p = e.phase, st = e.st, still = () => { for (const x of a.tq) x.identity(); };
+    if (st === 'stuck' || st === 'fall') { still(); const f = st === 'fall' ? 1.4 : 0.75 + 0.35 * S(t * 0.7 + p * 3); // bursts of effort, then a breather
+      bend(a, 'Waist', S(t * 5 + p) * 0.22 * f, S(t * 3.7 + p) * 0.35 * f, S(t * 4.3 + p * 2) * 0.2 * f); bend(a, 'Head', S(t * 6 + p) * 0.25, S(t * 8.5 + p) * 0.6 * f, S(t * 5 + p) * 0.2);
+      arms(a, S(t * 11 + p) * 0.9 * f, 1.9 + S(t * 8 + p) * 0.8 * f, S(t * 12 + p + 2) * 0.9 * f, 1.9 + S(t * 9 + p + 1) * 0.8 * f, 0.5 + S(t * 13 + p) * 0.5, 0.5 + S(t * 14 + p) * 0.5);
+      legs(a, S(t * 12 + p) * 0.8 * f, 0.25, S(t * 12 + p + 3.1) * 0.8 * f, 0.25, 0.6 + S(t * 12 + p + 1.2) * 0.55, 0.6 + S(t * 12 + p + 4.3) * 0.55); return 0; }
+    if (st === 'flee') { const y = clip(a, 'run', t * 1.75 + p); if (p % 3 < 2) arms(a, S(t * 13 + p) * 0.45, 2.75 + S(t * 9 + p) * 0.25, S(t * 13 + p + 2) * 0.45, 2.75 + S(t * 10 + p) * 0.25, 0.25 + S(t * 15) * 0.25); return y; }
+    if (st === 'swim') { still(); arms(a, S(t * 4 + p) * 0.4, 1.9 + S(t * 5 + p) * 0.7, S(t * 4 + p + 2) * 0.4, 1.9 + S(t * 5 + p + 3) * 0.7, 0.3); legs(a, S(t * 5) * 0.3, 0.1, -S(t * 5) * 0.3, 0.1); bend(a, 'Head', -0.15, S(t + p) * 0.4); return 0; }
+    if (st === 'lie') { still(); if (p % 2 < 1) arms(a, 0, 2.55, 0, 0.35, 1.2, 0.1); else arms(a, 0, 2.6, 0, 2.6, 1.6); legs(a, 0, 0.12, p % 3 < 1 ? -0.7 : 0, 0.14, 0, p % 3 < 1 ? 1.3 : 0); bend(a, 'Spine02', S(t * 1.4 + p) * 0.03); return 0; }
+    if (st === 'buried') { still(); arms(a, 0, 0.3, 0, 0.3); legs(a, 0, 0, 0, 0); bend(a, 'Head', e.scared ? S(t * 9) * 0.2 : 0, S(t * (e.scared ? 7 : 0.8) + p) * 0.7); return 0; }
+    switch (e.pose) {
+      case 'yoga': { const w = S(t * 0.6) * 0.1; still(); arms(a, 0, 2.95 + w, 0, 2.95 - w); legs(a, 0, 0, -0.35, 0.95 + w, 0, 1.9); bend(a, 'Waist', 0, 0, w * 0.6); return 0; }
+      case 'sit': still(); arms(a, -0.55 + S(t * 1.3 + p) * 0.05, 0.12, -0.55 + S(t * 1.1 + p) * 0.05, 0.12, 0.75); legs(a, -1.45, 0.16, -1.45, 0.16, 1.4, 1.4 + Math.max(0, S(t * 6 + p)) * 0.12); bend(a, 'Head', 0, S(t * 0.7 + p) * 0.55, S(t * 0.4 + p) * 0.1); return 0;
+      case 'cheer': still(); arms(a, 0, 2.5 + S(t * 7 + p) * 0.35, 0, 2.5 + S(t * 7 + p + 1) * 0.35, 0.3); legs(a, 0, 0.1, 0, 0.1); return 0;
+      case 'volley': still(); arms(a, -0.7, 2.4 + S(t * 6 + p) * 0.45, -0.7, 2.4 + S(t * 6 + p) * 0.45, 0.5); legs(a, -0.35 + S(t * 6) * 0.25, 0.2, -0.35 - S(t * 6) * 0.25, 0.2, 0.7); bend(a, 'Head', -0.35); return 0;
+      case 'cook': clip(a, 'look_around', t + p * 5); limb(a, 'R_Upperarm', 'R', -0.75 + S(t * 5) * 0.12, -0.15); bend(a, 'R_Forearm', -1 + S(t * 5 + 1) * 0.3); limb(a, 'L_Upperarm', 'L', 0.25, 0.75); bend(a, 'L_Forearm', 0, 0, -1.7); return 0;
+      case 'dig': still(); bend(a, 'Waist', 0.65 + S(t * 5) * 0.15); arms(a, -1 + S(t * 5) * 0.45, 0.05, -1 + S(t * 5) * 0.45, 0.05, 0.5); legs(a, -0.35, 0.22, 0.05, 0.22, 0.5, 0.35); return -0.05;
+      case 'wait': if (e.scene === 'loo') { const j = Math.abs(S(t * 6 + p)); still(); arms(a, -0.45, -0.12, -0.45, -0.12, 0.9); legs(a, -0.2 - j * 0.12, -0.13, -0.2 - j * 0.12, -0.13, 0.4 + j * 0.24); bend(a, 'Waist', 0.25, S(t * 3 + p) * 0.15); bend(a, 'Head', -0.2, S(t * 1.7 + p) * 0.4); return -0.03 - j * 0.02; }
+    }
+    if (e.scared) return clip(a, 'scared_01', t + p); return clip(a, 'look_around', t + p * 5);
+  }
+  const DOGHEAD = 'tripo::Head_0';
+  function dogPose(a, e, t) { const stuck = e.st === 'stuck' || e.st === 'fall', go = stuck ? 5 : e.run || 0;
+    e.gait = (e.gait || e.phase) + (t - (e.was ?? t)) * go * 1.7; const y = clip(a, 'walk', e.gait); if (go < 0.1) for (const x of a.tq) x.slerp(q2.identity(), 0.85);
+    const h = a.id[DOGHEAD]; if (h !== undefined) a.tq[h].premultiply(q2.setFromEuler(eu.set(S(t * 9 + e.phase) * 0.07, S(t * (stuck ? 7 : 1.3) + e.phase) * 0.3, S(t * 0.9 + e.phase) * 0.25))); return y; }
+  return {
+    A, begin() { for (const k in A) A[k].mesh.n = 0; },
+    write(e, t) {
+      const a = A[e.actor], N = a.tq.length, bob = e.actor === 'dog' ? dogPose(a, e, t) : pose(a, e, t), dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), k = 1 - Math.exp(-dt * 26); e.was = t;
+      if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
+      for (let i = 0; i < N; i++) { // easing between poses, then down the skeleton
+        const l = e.bones[i].slerp(a.tq[i], k), p = a.m.par[i], W = a.wq[i], X = a.wp[i], c = a.piv[i];
+        if (p < 0) { W.copy(l); X.copy(c); X.y += e.bob; } else { W.multiplyQuaternions(a.wq[p], l); X.copy(c).sub(a.piv[p]).applyQuaternion(a.wq[p]).add(a.wp[p]); }
+        const { x, y, z, w } = W, m0 = 1 - 2 * (y * y + z * z), m1 = 2 * (x * y - z * w), m2 = 2 * (x * z + y * w), m3 = 2 * (x * y + z * w), m4 = 1 - 2 * (x * x + z * z), m5 = 2 * (y * z - x * w), m6 = 2 * (x * z - y * w), m7 = 2 * (y * z + x * w), m8 = 1 - 2 * (x * x + y * y);
+        D[o++] = m0; D[o++] = m1; D[o++] = m2; D[o++] = X.x - m0 * c.x - m1 * c.y - m2 * c.z; D[o++] = m3; D[o++] = m4; D[o++] = m5; D[o++] = X.y - m3 * c.x - m4 * c.y - m5 * c.z; D[o++] = m6; D[o++] = m7; D[o++] = m8; D[o++] = X.z - m6 * c.x - m7 * c.y - m8 * c.z;
+      }
+      const hop = e.st === 'idle' && e.pose === 'volley' ? Math.abs(S(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? S(t * 2 + e.phase) * 0.08 : 0, f = e.st === 'stuck' ? e.fit : 1;
+      M.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(f)); M.multiply(T.makeTranslation(0, -a.m.h / 2, 0)); a.mesh.setMatrixAt(row, M); a.look.array[row] = 10 + ACTOR_LAYER + a.m.layer + e.look; a.mesh.n++;
+    },
+    flush() { for (const k in A) { const { mesh, tex, look } = A[k]; mesh.count = mesh.n; mesh.visible = mesh.n > 0; if (mesh.n) { mesh.instanceMatrix.needsUpdate = look.needsUpdate = tex.needsUpdate = true; } } },
+    size: k => MAN[k].h, looks: k => MAN[k].looks,
+  };
+}

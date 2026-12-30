@@ -38,3 +38,7 @@ Each level has little scenes listed under `scenes` in its level file. Wreck one 
 ## Levels
 
 Levels stand alone; they do not have to connect. The beach is playable. Ideas so far: snow resort, ocean as a fish, town, space.
+
+## Characters
+
+The beachgoers, dog, seagull and crab were made with [Tripo](https://www.tripo3d.ai), including their skeletons and the running and looking-around moves. `tools/4-pack-characters.mjs` shrinks them for the browser and recolours their outfits. `src/actors.js` animates the whole crowd and works out the flailing, sitting and swimming itself. Check the Tripo plan's licence before selling anything made with them.

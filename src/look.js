@@ -11,17 +11,22 @@ import sandUrl from './textures/sand.webp?inline';
 import skyUrl from './textures/sky.hdr?inline';
 import colorUrl from './models/color.webp?inline';
 import normalUrl from './models/normal.webp?inline';
+import actColUrl from './models/actors-color.webp?inline';
+import actNorUrl from './models/actors-normal.webp?inline';
+import PACK from './models/pack.json';
+import ACT from './models/actors.json';
+const nPack = Object.keys(PACK).length, nAct = Object.values(ACT).reduce((s, a) => s + a.looks, 0); export const ACTOR_LAYER = nPack;
 
 export const bytes = uri => { const s = atob(uri.slice(uri.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
 const image = url => new Promise((r, x) => { const i = new Image(); i.onload = () => r(i); i.onerror = x; i.src = url; });
-function sheet(img, size, count, srgb) { // a sheet of square tiles becomes one layered texture
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
-  const cols = img.width / size, data = new Uint8Array(size * size * 4 * count); for (let i = 0; i < count; i++) data.set(x.getImageData(i % cols * size, Math.floor(i / cols) * size, size, size).data, i * size * size * 4);
+function sheet(parts, size, srgb) { // sheets of square tiles become one layered texture
+  const count = parts.reduce((s, p) => s + p[1], 0), data = new Uint8Array(size * size * 4 * count), c = document.createElement('canvas'); let o = 0;
+  for (const [img, n] of parts) { c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }), cols = img.width / size; x.drawImage(img, 0, 0); for (let i = 0; i < n; i++, o++) data.set(x.getImageData(i % cols * size, Math.floor(i / cols) * size, size, size).data, o * size * size * 4); }
   c.width = c.height = 1; const t = new THREE.DataArrayTexture(data, size, size, count);
   Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, needsUpdate: true }); return t;
 }
-const [a, b, c, d] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl].map(image));
-const tSurf = sheet(a, 512, 5), tCol = sheet(c, 512, 48, true), tNor = sheet(d, 256, 48);
+const [a, b, c, d, e, f] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl, actColUrl, actNorUrl].map(image));
+const tSurf = sheet([[a, 5]], 512), tCol = sheet([[c, nPack], [e, nAct]], 512, true), tNor = sheet([[d, nPack], [f, nAct]], 256);
 export const sandTex = new THREE.Texture(b); Object.assign(sandTex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
 const hdr = new HDRLoader().parse(bytes(skyUrl).buffer);
 export const sky = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.RGBAFormat, hdr.type); Object.assign(sky, { mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, flipY: true, needsUpdate: true });

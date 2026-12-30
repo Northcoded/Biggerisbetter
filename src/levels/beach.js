@@ -61,7 +61,7 @@ export function beach(rng) {
   }
   const chat = ['Lovely day for it.', 'Is it bigger than before?', 'I’m sure it’s fine.', 'Not my department.', 'Should someone say something?'];
   for (let i = 0, t = 0; i < 20 && t < 900; t++) { const x = rnd(-42, 42), z = rnd(-24, 14); if (!free(x, z, 0.7) || Math.hypot(x, z - 11) < 5) continue; taken.push([x, z, 0.6]); who(x, z, rnd(0, 6.28), { lines: chat }); i++; }
-  scatter('castle', 16, 0.8); scatter('board', 12, 0.6); scatter('gull', 18, 0.4); scatter('chair', 6, 0.7);
+  scatter('castle', 16, 0.8); scatter('board', 12, 0.6); scatter('gull', 18, 0.4); scatter('chair', 6, 0.7); scatter('dog', 5, 0.8, -14, 13);
   scatter('crab', 20, 0.4); scatter('bucket', 18, 0.3); scatter('cone', 16, 0.3); scatter('flop', 22, 0.3); scatter('shell', 70, 0.2); scatter('conch', 26, 0.2); for (const [k, n] of [['banana', 9], ['croissant', 7], ['bun', 6], ['footy', 5], ['hat', 7], ['boots', 5], ['gnome', 9], ['boombox', 3], ['megaphone', 3], ['suitcase', 6], ['crate', 7], ['pail', 6], ['jacket', 6], ['wet', 6], ['trash', 7], ['detector', 3], ['uke', 4], ['cat', 4], ['bust', 3]]) scatter(k, n, 0.5); scatter('star', 42, 0.2);
   put('tower', 0, -28.4, 0); for (const x of [-4.6, 4.6]) put('fence', x, -28.4, 0); for (let i = 0; i < 18; i++) put('plank', 0, -28, 0, { hidden: true, tower: true });
   who(0, -26.8, 0, { st: 'perch', up: 3.5, hat: 'whistle', suit: 0xff4438, label: 'The lifeguard', guard: true, lines: ['No rolling!', 'No running!', 'No… whatever that is!'] });

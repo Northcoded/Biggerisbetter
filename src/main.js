@@ -59,7 +59,7 @@ const inst = (geo, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.cas
 const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), eu = new THREE.Euler();
 for (const h of bricks.huts) L.props.push({ type: 'roof', x: h.x, z: h.z, yaw: 0, up: h.top, hut: h });
 for (const type in PROPS) {
-  const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length) continue;
+  const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length || T.actor) continue;
   setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed|car$|phone|horse|picnic|mono/.test(type);
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
   all.forEach((p, i) => {
@@ -72,7 +72,8 @@ for (const type in PROPS) {
     if (p.hangs) { e.towels = []; for (let k = 0; k < p.hangs; k++) e.towels.push({ k, x: p.x - 1.8 + k * 1.2, z: p.z }); }
   });
 }
-const crowd = createPeople(L.people, inst, rng); ents.push(...crowd.people);
+const crowd = createPeople(L.people, inst, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
+for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 + rng() * 0.2; ents.push({ T, mesh: null, actor: 'dog', look: 0, dog: true, x: p.x, z: p.z, ox: p.x, oz: p.z, y: 0.31 * s, h: 0.62 * s, hy: 0.31 * s, half: [0.15, 0.31, 0.33], long: 0.36 * s, thin: 0.14, s, wx: s, wy: s, yaw: p.yaw, q: new THREE.Quaternion(), st: 'idle', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: T.label, need: sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot, dirty: true, phase: rng() * 9, heat: 0, burn: 0, char: 0, fit: 1, run: 0, tint: new THREE.Color() }); }
 const tower = ents.find(e => e.T === PROPS.tower), guard = ents.find((e, i) => e.person && L.people[e.i].guard), stuck = [], loo = ents.find(e => e.T === PROPS.loo), looMan = ents.find(e => e.person && L.people[e.i].inLoo);
 const gary = ents.find(e => e.person && L.people[e.i].gary), fin = ents.find(e => e.T === PROPS.fin);
 
@@ -279,7 +280,11 @@ function moveEnts(dt) {
       if (e.st === 'buried') e.scared = scary;
       else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
       if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
-    } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase); e.yaw = a + 1.57; e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
+    } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' ? a : a + 1.57; if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
+    if (e.dog && e.st === 'idle') { // thinks the ball is for him
+      const chase = d < r * 4 + 9 && state === 'play', orbit = clock * 0.5 + e.phase, tx = chase ? ball.x + Math.sin(orbit * 2.4) * (r + 1.1) : e.ox + Math.sin(orbit) * 2.6, tz = chase ? ball.z + Math.cos(orbit * 2.4) * (r + 1.1) : e.oz + Math.sin(orbit * 2) * 1.4, gx = tx - e.x, gz = tz - e.z, g = Math.hypot(gx, gz), want = g < 0.25 ? 0 : Math.min(chase ? 5.5 : 1.5, g * 2.2);
+      e.run += (want - e.run) * Math.min(1, dt * 6); if (g > 0.1) { let t = Math.atan2(gx, gz) - e.yaw; t = Math.atan2(Math.sin(t), Math.cos(t)); e.yaw += t * Math.min(1, dt * 8); } e.x += Math.sin(e.yaw) * e.run * dt; e.z += Math.cos(e.yaw) * e.run * dt; e.dirty = true;
+    }
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
     const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
     if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
@@ -317,10 +322,10 @@ function writeEnts(dt) {
         const up = THREE.MathUtils.clamp((e.y - cy) / r * 0.5 + 0.5, 0, 1); e.next = 4 + Math.random() * 7;
         sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (up < 0.45 && Math.random() < 0.12) say(e, pick(MUFFLED)); }
     } else {
-      if (!e.person && !e.dirty) continue;
+      if (!e.person && !e.dog && !e.dirty) continue;
       if (!e.custom) { const w = e.wob * Math.sin(e.wt * 22) * 0.3; e.q.setFromEuler(eu.set(e.st === 'lie' ? -1.57 : e.st === 'flee' ? 0.18 : w + (e.tx || 0), e.yaw, w * 0.8, 'YXZ')); if (e.gx || e.gz) { const f = PLANTED.has(e.T) ? 1.3 : e.person ? 0.5 : 1; e.q.premultiply(q2.setFromUnitVectors(UP, v1.set(-e.gx * f, 1, -e.gz * f).normalize())); } } e.dirty = false;
     }
-    if (e.person) { if (inView(e)) crowd.write(e, clock); continue; }
+    if (e.person || e.dog) { if (inView(e)) crowd.write(e, clock); continue; }
     if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
     m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.gone = k === 0;
   }
