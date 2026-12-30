@@ -56,7 +56,7 @@ export function createGround(scene, renderer, L, time) {
     if (any) touch(i0, Math.floor(cz(L.sea - 1)), i0 + w - 1, NZ - 1);
   }
   const src = new THREE.Box2(new THREE.Vector2(0, 0), new THREE.Vector2(TILE, TILE)), dst = new THREE.Vector2();
-  function upload() { let n = 0; for (const t of dirty) { if (n++ > 11) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
+  function upload() { let n = 0; for (const t of dirty) { if (n++ > 4) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
   renderer.initTexture(tex);
   return { height, press, dent, ripple, update, upload, waves, info };
 }

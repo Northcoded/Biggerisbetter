@@ -65,14 +65,27 @@ export function createActors(scene, counts) {
     }
     if (e.scared) return clip(a, 'scared_01', t + p); return clip(a, 'look_around', t + p * 5);
   }
-  const DOGHEAD = 'tripo::Head_0';
-  function dogPose(a, e, t) { const stuck = e.st === 'stuck' || e.st === 'fall', go = stuck ? 5 : e.run || 0;
-    e.gait = (e.gait || e.phase) + (t - (e.was ?? t)) * go * 1.7; const y = clip(a, 'walk', e.gait); if (go < 0.1) for (const x of a.tq) x.slerp(q2.identity(), 0.85);
-    const h = a.id[DOGHEAD]; if (h !== undefined) a.tq[h].premultiply(q2.setFromEuler(eu.set(S(t * 9 + e.phase) * 0.07, S(t * (stuck ? 7 : 1.3) + e.phase) * 0.3, S(t * 0.9 + e.phase) * 0.25))); return y; }
+  // The dog: bones 21/25 are the back legs, 11/15 the front, 1-4 the tail, 9-10 neck and head.
+  const LEGS = [[11, 13, 14, 0, 1], [15, 17, 18, 0, -1], [21, 22, 23, 1, 1], [25, 26, 27, 1, -1]];
+  function dogPose(a, e, t, dt) {
+    const p = e.phase, Q = a.tq, set = (i, x, y = 0, z = 0) => Q[i].setFromEuler(eu.set(x, y, z, 'ZXY')); for (const x of Q) x.identity();
+    const stuck = e.st === 'stuck' || e.st === 'fall', sp = stuck ? 4.5 : e.run || 0, A = sp < 0.08 ? 0 : Math.min(0.72, 0.22 + sp * 0.13), run = Math.min(1, Math.max(0, (sp - 2.2) / 1.2));
+    e.gait = (e.gait ?? p) + dt * (stuck ? 17 : A ? Math.min(23, sp * 5.4 / Math.sin(A)) : 0); const g = e.gait, pee = e.mode === 'pee' ? e.lift || 0 : 0;
+    for (const [hip, knee, foot, back, side] of LEGS) { // trotting moves diagonal pairs, galloping moves front and back pairs
+      const f = g + (back ? 1 : 0) * (Math.PI * (1 - run) + 2.5 * run) + (side > 0 ? Math.PI * (1 - run) + 0.45 * run : 0), up = Math.max(0, -Math.cos(f)) * A;
+      set(hip, S(f) * A); set(knee, up * (back ? 0.9 : 1.7)); set(foot, back ? -up * 0.7 : up * 0.8);
+    }
+    const wag = stuck ? 16 : pee ? 5 : 11 + sp, w = (pee ? 0.15 : 0.45); set(1, pee * -0.3, S(t * wag + p) * w); set(2, 0, S(t * wag + p - 0.5) * w); set(3, 0, S(t * wag + p - 1) * w * 1.2);
+    const sniff = !stuck && !pee && sp < 0.1 ? Math.max(0, S(t * 0.55 + p * 4)) ** 0.5 : 0, pant = S(t * 15 + p) * 0.03;
+    set(9, sniff * 0.45 - run * 0.1); set(10, sniff * 0.5 + pant + (stuck ? S(t * 9 + p) * 0.35 : S(g * 2) * A * 0.08), stuck ? S(t * 7 + p) * 0.5 : S(t * 0.8 + p) * 0.25 * (1 - pee) - pee * 0.5, S(t * 0.6 + p) * 0.12);
+    set(5, run * S(g + 0.6) * 0.13); set(8, -run * S(g + 0.6) * 0.2, S(g) * A * 0.12);
+    if (pee) { set(21, 0.25 * pee, 0, 1.25 * pee); set(22, 0.7 * pee); set(23, -0.5 * pee); set(5, 0, 0, -0.12 * pee); set(25, 0, 0, 0.12 * pee); }
+    return Math.abs(S(g)) * A * 0.05 * (1 + run);
+  }
   return {
     A, begin() { for (const k in A) A[k].mesh.n = 0; },
     write(e, t) {
-      const a = A[e.actor], N = a.tq.length, bob = e.actor === 'dog' ? dogPose(a, e, t) : pose(a, e, t), dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), k = 1 - Math.exp(-dt * 26); e.was = t;
+      const a = A[e.actor], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.was = t;
       if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
       for (let i = 0; i < N; i++) { // easing between poses, then down the skeleton
         const l = e.bones[i].slerp(a.tq[i], k), p = a.m.par[i], W = a.wq[i], X = a.wp[i], c = a.piv[i];

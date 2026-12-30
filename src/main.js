@@ -139,14 +139,14 @@ function attach(e) {
   q1.copy(ball.q).invert(); e.dir = v1.clone().applyQuaternion(q1); e.lq = q1.clone().multiply(e.q);
 }
 // Every pickup kicks the whole ball outward like jelly; quick ones in a row climb a scale and count for more.
-let combo = 0, comboT = 0, stage = 0, spurtT = 0;
+let combo = 0, comboT = 0, stage = 0;
 function grow(g, small) {
   g *= 1 + Math.min(0.3, combo * 0.01); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
   if (!small) { combo++; comboT = 1.3; }
 }
 // The camera holds still while you swell, then a growth spurt throws it back and a new size of thing is on the menu.
 function spurt(text) {
-  const was = ball.r; ball.grown = Math.max(ball.grown, (was * 1.06) ** 3); ball.pulseV += 3.4; ball.rush = 1; spurtT = 1; slowmo = 0.16; shake = Math.max(shake, 0.4); sfx.spurt(stage);
+  const was = ball.r; ball.grown = Math.max(ball.grown, (was * 1.06) ** 3); ball.pulseV += 3.4; ball.rush = 1; shake = Math.max(shake, 0.16); sfx.spurt(stage);
   $('stage').textContent = text; $('stage').classList.remove('on'); void $('stage').offsetWidth; $('stage').classList.add('on'); $('size').classList.remove('jump'); void $('size').offsetWidth; $('size').classList.add('jump');
   world.puff(ball.x, ball.r * 0.4, ball.z, 34, 0.07 + was * 0.07, 4 + was * 4, [0xffffff, 0xffe9b8, 0xffc21f]); if (ball.z < L.sea && ball.z > L.wall) sand.ripple(ball.x, ball.z, Math.min(0.8, 0.08 + was * 0.18), 8 + was * 3, was * 7 + 2);
   for (const e of ents) { // whatever just became edible jumps out of its skin
@@ -205,7 +205,7 @@ function tickTopple(dt) {
 }
 
 function moveBall(dt) {
-  const i = input.read(), r = ball.r, top = (4.8 + r * 2.7) * (1 + ball.rush * 0.45), playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  const i = input.read(), r = ball.r, top = (4.8 + r * 2.7) * (1 + ball.rush * 0.15), playing = state === 'play' && !topple, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   const wet = ball.z > L.sea ? 0.55 : 1, k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * (ball.air ? 0.3 : 1));
   if (ball.z > L.sea && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = ball.z > L.sea;
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
@@ -263,6 +263,33 @@ if (ball.z > L.sea || ball.z < L.wall) return;
   for (const e of ents) { if (/stuck|roof|hidden|perch|topple|hang|buried|swim/.test(e.st) || e === tower || e.rally || e.T?.sea) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < R && e.long < r * 4) { e.sd = d; s.list.push(e); } } shocks.push(s);
 }
 
+// ---------- Dogs. They have their own things going on, until you stop moving.
+let stillT = 0, peeWait = 4; const DROPS = 60, drops = Array.from({ length: DROPS }, () => ({ t: 0 })), dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshStandardMaterial({ color: 0xf2cf2e, roughness: 0.15, emissive: 0x6a5200, emissiveIntensity: 0.5 }), DROPS); let dropI = 0; dropMesh.frustumCulled = false; scene.add(dropMesh);
+function dogWatch(dt) {
+  stillT = state === 'play' && !ball.air && !topple && ball.z < L.sea && Math.hypot(ball.vx, ball.vz) < 0.45 ? stillT + dt : 0; peeWait -= dt;
+  if (stillT > 0.9 && peeWait <= 0) { let best = null, bd = ball.r * 3 + 11; for (const e of ents) if (e.dog && e.st === 'idle' && !e.mode) { const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < bd) { bd = d; best = e; } } if (best) { best.mode = 'go'; best.t = 0; peeWait = 14; } }
+  for (const k of drops) if (k.t > 0) { k.t -= dt; k.vy -= 9 * dt; k.x += k.vx * dt; k.y += k.vy * dt; k.z += k.vz * dt; if (k.y < 0.02 || Math.hypot(k.x - ball.x, k.y - ball.y, k.z - ball.z) < ball.r * 0.99) { if (k.y < 0.02 && Math.random() < 0.2) sand.dent(k.x, k.z, 0.11, 0.012); k.t = 0; } }
+}
+function drawDrops() { drops.forEach((k, i) => dropMesh.setMatrixAt(i, m1.compose(v1.set(k.x || 0, k.y || 0, k.z || 0), q1.identity(), v2.setScalar(k.t > 0 ? k.s : 0)))); dropMesh.visible = drops.some(k => k.t > 0); dropMesh.instanceMatrix.needsUpdate = true; }
+function dogLife(e, dt, d, dx, dz) {
+  const r = ball.r, moving = Math.hypot(ball.vx, ball.vz) > 0.9; let tx = e.x, tz = e.z, top = 0, face = null; e.dirty = true;
+  if (e.mode && moving) { e.mode = null; e.lift = 0; e.bolt = 1.3; }
+  if (!e.mode && moving && d < r * 1.5 + 1.1) e.bolt = 0.9;
+  if (e.bolt > 0) { e.bolt -= dt; tx = e.x + dx / d * 4; tz = e.z + dz / d * 4; top = 4.2; e.pause = 0; }
+  else if (e.mode === 'go') { const R = r + 0.44; tx = ball.x + dx / d * R; tz = ball.z + dz / d * R; top = 2.6; if (Math.abs(d - R) < 0.13) { e.mode = 'pee'; e.t = 0; e.lift = 0; } }
+  else if (e.mode === 'pee') {
+    e.t += dt; face = Math.atan2(dz, -dx); const on = e.t > 0.75 && e.t < 3.5; e.lift += ((e.t > 0.3 && e.t < 3.8 ? 1 : 0) - e.lift) * Math.min(1, dt * 7);
+    if (on && !e.peed) { e.peed = true; sfx.trickle(); toast('Claimed by a dog'); toastT = 3; tally['Times weed on'] = (tally['Times weed on'] || 0) + 1; }
+    if (on && (e.drip = (e.drip || 0) + dt * 26) > 1) { e.drip -= 1; const k = drops[dropI = (dropI + 1) % DROPS], a = -dx / d, b = -dz / d, v = 1.15 + Math.sin(e.t * 9) * 0.12; Object.assign(k, { t: 1.2, s: 0.016 + Math.random() * 0.012, x: e.x + a * 0.13 - Math.sin(e.yaw) * 0.1, y: 0.2 * e.s + (e.gy || 0), z: e.z + b * 0.13 - Math.cos(e.yaw) * 0.1, vx: a * v + (Math.random() - 0.5) * 0.14, vy: 1.25 + Math.random() * 0.15, vz: b * v + (Math.random() - 0.5) * 0.14 }); }
+    if (e.t > 4.1) { e.mode = null; e.peed = false; e.lift = 0; e.ox = e.x + dx / d * 6; e.oz = Math.max(L.wall + 4, Math.min(L.sea - 3, e.z + dz / d * 6)); e.gx1 = e.ox; e.gz1 = e.oz; e.pause = 0; }
+  } else { // potter about: pick a spot, trot there, have a sniff
+    if ((e.pause = (e.pause || 0) - dt) <= 0) { if (e.gx1 === undefined || Math.hypot(e.gx1 - e.x, e.gz1 - e.z) < 0.3) { e.gx1 = e.ox + (Math.random() - 0.5) * 8; e.gz1 = e.oz + (Math.random() - 0.5) * 6; e.pause = 1.5 + Math.random() * 3.5; } else { tx = e.gx1; tz = e.gz1; top = 1.5; } }
+  }
+  const gx = tx - e.x, gz = tz - e.z, g = Math.hypot(gx, gz), want = g < 0.06 ? 0 : Math.min(top, g * 3.5); e.run += (want - e.run) * Math.min(1, dt * 7);
+  if (face === null && want > 0.05) face = Math.atan2(gx, gz); if (face !== null) { let t = face - e.yaw; t = Math.atan2(Math.sin(t), Math.cos(t)); e.yaw += t * Math.min(1, dt * 7); }
+  if (e.mode === 'pee') e.run = 0; e.x += Math.sin(e.yaw) * e.run * dt; e.z += Math.cos(e.yaw) * e.run * dt;
+}
+
 // ---------- Objects each frame
 function moveEnts(dt) {
   const r = ball.r, limit = L.half - 1.5;
@@ -295,16 +322,13 @@ function moveEnts(dt) {
       else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
       if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' ? a : a + 1.57; if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
-    if (e.dog && e.st === 'idle') { // thinks the ball is for him
-      const chase = d < r * 4 + 9 && state === 'play', orbit = clock * 0.5 + e.phase, tx = chase ? ball.x + Math.sin(orbit * 2.4) * (r + 1.1) : e.ox + Math.sin(orbit) * 2.6, tz = chase ? ball.z + Math.cos(orbit * 2.4) * (r + 1.1) : e.oz + Math.sin(orbit * 2) * 1.4, gx = tx - e.x, gz = tz - e.z, g = Math.hypot(gx, gz), want = g < 0.25 ? 0 : Math.min(chase ? 5.5 : 1.5, g * 2.2);
-      e.run += (want - e.run) * Math.min(1, dt * 6); if (g > 0.1) { let t = Math.atan2(gx, gz) - e.yaw; t = Math.atan2(Math.sin(t), Math.cos(t)); e.yaw += t * Math.min(1, dt * 8); } e.x += Math.sin(e.yaw) * e.run * dt; e.z += Math.cos(e.yaw) * e.run * dt; e.dirty = true;
-    }
+    if (e.dog && e.st === 'idle') dogLife(e, dt, d, dx, dz);
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
     const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
     if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Close enough and small enough: it gets sucked in.
-    if (r >= e.need && !e.T?.flat && e !== tower && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall') && d < r * 1.45 + e.foot && !ball.air) { const pull = (2.5 + r * 3.2) * dt; e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; }
+    if (r >= e.need && !e.T?.flat && e !== tower && !e.mode && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall') && d < r * 1.45 + e.foot && !ball.air) { const pull = (2.5 + r * 3.2) * dt; e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; }
     // Contact
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.86) : touch, gap = ball.y - r;
     if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r) {
@@ -358,10 +382,11 @@ function writeEnts(dt) {
 }
 
 // ---------- Camera and HUD
-const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, cine = 0;
+const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, zoomV = 0, cine = 0;
 function placeCam(dt) {
-  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8; zoom += (hold - zoom) * (1 - Math.exp(-dt * 3.2));
-  spurtT = Math.max(0, spurtT - dt * 1.6); const fov = 50 + 13 * spurtT * spurtT; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8; 
+  // A heavy, damped pull-back: it eases in, drifts out over a couple of seconds and eases to a stop.
+  for (let n = 0; n < 3; n++) { zoomV += ((hold - zoom) * 3.6 - zoomV * 3.8) * dt / 3; zoom += zoomV * dt / 3; }
   const D = (menu ? 5.2 : 1.5 + zoom * 9.6 - Math.max(0, zoom - 2.2) * 2.2) * tall; const film = topple > 0; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
   look.lerp(film ? v1.set(0, 2.8, L.wall - 2.5) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
   camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(17 * tall, 10, L.wall + 4), cine); // swing round to the side to watch the tower go
@@ -378,8 +403,8 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (topple) tickTopple(dt); moveBall(dt); toss(dt); sand.update(dt); moveEnts(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
-    ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 10);
+    if (topple) tickTopple(dt); moveBall(dt); toss(dt); sand.update(dt); dogWatch(dt); moveEnts(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
+    ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !topple) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
     if ((comboT -= dt) <= 0) combo = 0; ball.rush = Math.max(0, ball.rush - dt * 0.7);
     ball.pulseV += (-ball.pulse * 420 - ball.pulseV * 15) * dt; ball.pulse = Math.min(0.2, ball.pulse + ball.pulseV * dt);
@@ -388,7 +413,7 @@ function step(dt) {
   ball.squash += -ball.squash * Math.min(1, dt * 7);
 }
 function draw(dt) {
-  writeEnts(dt); drawFire(dt);
+  writeEnts(dt); drawFire(dt); drawDrops();
   const s = ball.squash * Math.cos(clock * 24), r = ball.r * (1 + ball.pulse); ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
@@ -405,11 +430,14 @@ $('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-p
 function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(innerWidth, innerHeight, pixel); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-// Fixed physics step so it plays the same on every screen. Resolution drops if the phone struggles.
-let last = performance.now(), acc = 0, slow = 0; const STEP = 1 / 60;
+// Resolution drops if the phone struggles.
+let last = performance.now(), slow = 0, even = 1 / 60;
 function loop(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now; slowmo = Math.max(0, slowmo - dt); acc += dt * (topple ? 0.62 : slowmo > 0 ? 0.35 : 1); while (acc >= STEP) { step(STEP); acc -= STEP; }
-  draw(Math.max(dt, 0.001)); slow = slow * 0.97 + dt * 0.03;
+  const raw = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now;
+  // Move exactly as far as each picture needs. Small timing wobbles are evened out, and a late frame never causes a burst of catching up.
+  even += (Math.min(raw, 0.034) - even) * (raw > even * 1.6 ? 0.08 : 0.2); const dt = even; slowmo = Math.max(0, slowmo - dt);
+  const go = dt * (topple ? 0.62 : slowmo > 0 ? 0.35 : 1), n = Math.max(1, Math.round(go * 60)); for (let i = 0; i < n; i++) step(go / n);
+  draw(dt); slow = slow * 0.985 + Math.min(raw, 0.05) * 0.015;
   if (slow > 0.024 && post.level > 0) { post.set(post.level - 1); slow = 0.014; }
   else if (slow > 0.026 && pixel > 0.9) { pixel = Math.max(0.9, pixel * 0.85); renderer.setPixelRatio(pixel); resize(); slow = 0.016; }
   requestAnimationFrame(loop);

@@ -17,6 +17,8 @@ export function createCloth(scene, material) {
   const list = [], free = Array.from({ length: MAX }, (_, i) => MAX - 1 - i), springs = [], v = new THREE.Vector3(), a = new THREE.Color(), char = new THREE.Color(0x4d423e);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x < W - 1) springs.push([i, i + 1, DX]); if (y < H - 1) springs.push([i, i + W, DY]); if (x < W - 1 && y < H - 1) springs.push([i, i + W + 1, Math.hypot(DX, DY)]); if (y < H - 2) springs.push([i, i + W * 2, DY * 2]); }
 
+  const SA = Int16Array.from(springs, k => k[0] * 3), SB = Int16Array.from(springs, k => k[1] * 3), SL = Float32Array.from(springs, k => k[2]), SN = SA.length;
+
   function paint(c, burnt = 0) {
     a.copy(c.color).lerp(char, burnt);
     for (let i = 0; i < N; i++) a.toArray(col, (c.slot * N + i) * 3);
@@ -36,8 +38,8 @@ export function createCloth(scene, material) {
 
   function step(dt, ball, time) {
     const R = ball.r + 0.05, cy = ball.y + ball.lift;
-    for (const c of list) {
-      const { p, o } = c; if (Math.hypot(p[0] - ball.x, p[2] - ball.z) > 38) continue;
+    for (let q = 0; q < list.length; q++) {
+      const c = list[q], p = c.p, o = c.o; if (!c.dir && Math.hypot(p[0] - ball.x, p[2] - ball.z) > ball.r * 9 + 14) continue;
       const wx = 2.2 + Math.sin(time * 1.3 + c.seed) * 1.8, wz = Math.sin(time * 2.1 + c.seed * 2) * 2.4;
       for (let i = 0; i < N * 3; i += 3) {
         const flap = Math.sin(time * 6 + i * 0.35 + c.seed);
@@ -45,10 +47,10 @@ export function createCloth(scene, material) {
         for (let k = 0; k < 3; k++) { const n = p[i + k] + (p[i + k] - o[i + k]) * 0.975 + (k === 1 ? -8 : k ? az : ax) * dt * dt; o[i + k] = p[i + k]; p[i + k] = n; }
       }
       c.pin = Math.min(1, c.pin + dt * 5);
-      for (let it = 0; it < 4; it++) {
-        for (const [i, j, L] of springs) {
-          const a = i * 3, b = j * 3, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4, f = (d - L) / d * 0.5;
-          p[a] += dx * f; p[a + 1] += dy * f; p[a + 2] += dz * f; p[b] -= dx * f; p[b + 1] -= dy * f; p[b + 2] -= dz * f;
+      for (let it = 0; it < 3; it++) {
+        for (let n = 0; n < SN; n++) {
+          const a = SA[n], b = SB[n], dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4, f = (d - SL[n]) / d * 0.5, x = dx * f, y = dy * f, z = dz * f;
+          p[a] += x; p[a + 1] += y; p[a + 2] += z; p[b] -= x; p[b + 1] -= y; p[b + 2] -= z;
         }
         for (let x = 0; x < W; x++) {
           const i = x * 3;

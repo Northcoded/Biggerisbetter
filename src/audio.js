@@ -104,6 +104,7 @@ function hiss(type, f0, f1, dur, vol, at = 0) {
 }
 export const creak = () => { for (let i = 0; i < 9; i++) tone('sawtooth', 90 + i * 14 + Math.random() * 40, 60 + Math.random() * 60, 0.12, 0.09, i * 0.17, 900); };
 export const whistle = () => { for (let i = 0; i < 6; i++) tone('sine', 2700 + (i % 2) * 220, 2650 + (i % 2) * 220, 0.13, 0.05, i * 0.1); };
+export const trickle = () => { hiss('bandpass', 2300, 1700, 2.6, 0.07); hiss('highpass', 4200, 3600, 2.6, 0.025); };
 export const splash = v => hiss('lowpass', 2600, 300, 0.7, 0.16 * v);
 export const steam = () => hiss('highpass', 3000, 1500, 1.4, 0.14);
 export const whoosh = () => hiss('bandpass', 300, 1400, 0.5, 0.12);
