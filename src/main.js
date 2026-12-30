@@ -9,6 +9,7 @@ import { createWorld } from './world.js';
 import { createBricks, BRICK } from './bricks.js';
 import { createInput } from './input.js';
 import { beach } from './levels/beach.js';
+import { createVinyl, vinyl } from './vinyl.js';
 import * as sfx from './audio.js';
 
 const $ = id => document.getElementById(id), canvas = $('game');
@@ -23,11 +24,11 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1
 const world = createWorld(scene, L, renderer), sand = world.ground, bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
 
 // ---------- Ball
-const COL = [0xff4438, 0xfff6e2, 0xffc21f, 0xfff6e2, 0x149fd8, 0xfff6e2], SEG = 36;
-const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.18 }));
+const SEG = 36;
+const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), createVinyl());
 { const g = ballMesh.geometry, p = g.attributes.position, c = g.attributes.color, k = new THREE.Color();
   for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
-    k.set(Math.abs(y) > 0.965 ? 0xfff6e2 : COL[Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI * 2) * 6) % 6]); for (let j = 0; j < 3; j++) k.toArray(c.array, (i + j) * 3); }
+    k.set(0xffffff); for (let j = 0; j < 3; j++) k.toArray(c.array, (i + j) * 3); }
   // Inflated panels with a welded seam between them, and a valve.
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.abs(Math.sin((Math.atan2(z, x) + Math.PI) * 3)), k = Math.abs(y) > 0.965 ? 0.985 : 0.965 + 0.035 * Math.pow(Math.min(1, s * Math.sqrt(1 - y * y) * 2.2), 0.45); p.setXYZ(i, x * k, y * k, z * k); const f = 0.62 + 0.38 * Math.min(1, s * 9 * Math.sqrt(1 - y * y) + (Math.abs(y) > 0.965 ? 1 : 0)); for (let j = 0; j < 3; j++) c.array[i * 3 + j] *= f; }
   const soft = new Map(), key = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 2000)).join(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
@@ -411,6 +412,7 @@ function step(dt) {
     if (!beaten && towerDown && ball.z < L.finish) finish();
   }
   ball.squash += -ball.squash * Math.min(1, dt * 7);
+  vinyl(dt, ball, Math.hypot(ball.vx, ball.vz), L.sea);
 }
 function draw(dt) {
   writeEnts(dt); drawFire(dt); drawDrops();
