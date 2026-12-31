@@ -59,6 +59,7 @@ export function beach(rng) {
   [[-1.15, 0], [0, 0], [1.15, 0], [-0.575, 1.08], [0.575, 1.08], [0, 2.16]].forEach(([x, h]) => put('barrel', -11 + x, -25, 0, { stack: h }));
   for (let i = 0; i < 9; i++) put('board', 11 + i * 0.85, 9.5 + Math.sin(i * 0.35) * 0.9, Math.PI / 2 - Math.cos(i * 0.35) * 0.35);
   for (const [x, z] of [[-9, 8], [3, -9], [-22, -10]]) [[-0.62, 0], [0, 0], [0.62, 0], [-0.31, 1], [0.31, 1], [0, 2]].forEach(([dx, k]) => put('crate', x + dx, z, 0, { stack: k * 0.455, plain: true }));
+  for (let i = 0; i < 12; i++) put('banana', 0, 0, 0, { hidden: true }); // up in the palms
   for (let i = 0; i < 42; i++) put('ducky', 0, 0, 0, { hidden: true });
   scatter('boat', 4, 2, 4); scatter('palm', 7, 1.2, -17, -8); scatter('cart', 3, 1.7, -9, 4);
   for (let i = 0, t = 0; i < 17 && t < 1400; t++) { // camps
@@ -72,6 +73,7 @@ export function beach(rng) {
   scatter('castle', 16, 0.8); scatter('board', 12, 0.6); scatter('gull', 18, 0.4); scatter('chair', 6, 0.7); scatter('dog', 5, 0.8, -14, 13);
   scatter('crab', 20, 0.4); scatter('bucket', 18, 0.3); scatter('cone', 16, 0.3); scatter('flop', 22, 0.3); scatter('shell', 70, 0.2); scatter('conch', 26, 0.2); for (const [k, n] of [['banana', 9], ['croissant', 7], ['bun', 6], ['footy', 5], ['hat', 7], ['boots', 5], ['gnome', 9], ['boombox', 3], ['megaphone', 3], ['suitcase', 6], ['crate', 7], ['pail', 6], ['jacket', 6], ['wet', 6], ['trash', 7], ['detector', 3], ['uke', 4], ['cat', 4], ['bust', 3]]) scatter(k, n, 0.5); scatter('star', 42, 0.2);
   put('tower', 0, -28.4, 0); for (const x of [-4.6, 4.6]) put('fence', x, -28.4, 0); for (let i = 0; i < 18; i++) put('plank', 0, -28, 0, { hidden: true, tower: true });
+  for (let i = 0; i < 12; i++) who(rnd(-26, 26), rnd(-20, 9), rnd(0, 6), {}); // people with nothing better to do than watch
   who(0, -26.8, 0, { st: 'perch', up: 3.5, hat: 'whistle', suit: 0xff4438, label: 'The lifeguard', guard: true, lines: ['No rolling!', 'No running!', 'No… whatever that is!'] });
   return { start: [0, 11], start_r: 0.3, half: 45, near: 27, sea: 16, wall: -30, gap: 7, far: -47, finish: -36, goal: 3.1, goalText: 'Flatten the lifeguard tower',
     stages: [[0.42, 'Bigger than a crab'], [0.6, 'People now stick'], [0.85, 'Taller than most adults'], [1.15, 'Walls are now optional'], [1.55, 'Boats are now a snack'], [2.0, 'Somebody’s car looks nervous'], [2.5, 'A matter for the council'], [3.1, 'The tower is ready for you'], [4, 'The town has concerns']], props: P, people, huts, scenes };

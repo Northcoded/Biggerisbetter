@@ -89,6 +89,14 @@ export function createActors(scene, counts) {
       case 'dig': still(); bend(a, 'Waist', 0.65 + S(t * 5) * 0.15); arms(a, -1 + S(t * 5) * 0.45, 0.05, -1 + S(t * 5) * 0.45, 0.05, 0.5); legs(a, -0.35, 0.22, 0.05, 0.22, 0.5, 0.35); return -0.05;
       case 'wait': if (e.scene === 'loo') { const j = Math.abs(S(t * 6 + p)); still(); arms(a, -0.45, -0.12, -0.45, -0.12, 0.9); legs(a, -0.2 - j * 0.12, -0.13, -0.2 - j * 0.12, -0.13, 0.4 + j * 0.24); bend(a, 'Waist', 0.25, S(t * 3 + p) * 0.15); bend(a, 'Head', -0.2, S(t * 1.7 + p) * 0.4); return -0.03 - j * 0.02; }
     }
+    if (e.shock > 0) { still(); arms(a, S(t * 14 + p) * 0.3, 2.6 + S(t * 11 + p) * 0.3, S(t * 13 + p) * 0.3, 2.6 + S(t * 12 + p) * 0.3, 0.3); legs(a, -0.3, 0.2, -0.3, 0.2, 0.55); bend(a, 'Head', -0.25); return 0; }
+    if (e.stroll && e.st === 'idle') { const y = clip(a, 'run', t * 1.15 + p); if (e.gawk === 2 || e.gawk === 1) { arms(a, -1.2, -0.12, -1.2, -0.12, 0.85); } return y; }
+    switch (e.gawk) { // rubberneckers
+      case 1: still(); limb(a, 'R_Upperarm', 'R', -1.5 + S(t * 9 + p) * 0.08, -0.05); bend(a, 'R_Forearm', -0.1); limb(a, 'L_Upperarm', 'L', 0.3, 0.8); bend(a, 'L_Forearm', 0, 0, -1.7); bend(a, 'Waist', -0.06, S(t * 1.5 + p) * 0.1); return 0;
+      case 2: still(); arms(a, -1.15 + S(t * 2 + p) * 0.05, -0.12, -1.15 + S(t * 2 + p) * 0.05, -0.12, 0.85); bend(a, 'Waist', 0.05, S(t * 0.9 + p) * 0.2); return 0;
+      case 3: still(); arms(a, -0.35, 2.15, -0.35, 2.15, 2.1); bend(a, 'Waist', -0.08, S(t * 2 + p) * 0.12); return 0;
+      case 4: still(); arms(a, 0, 2.45 + S(t * 8 + p) * 0.45, 0, 2.45 + S(t * 8 + p + 1) * 0.45, 0.25); legs(a, 0, 0.14, 0, 0.14); return 0;
+    }
     if (e.scared) return clip(a, 'scared_01', t + p); return clip(a, 'look_around', t + p * 5);
   }
   // The dog: bones 15/19 are the back legs, 11/23 the front, 2-3 the tail, 8-9 neck and head.
@@ -111,7 +119,7 @@ export function createActors(scene, counts) {
   return {
     A, begin() { for (const k in A) A[k].mesh.n = 0; for (const k in wear) wear[k].n = 0; },
     write(e, t, size = 1) { // size: how much of the screen's height this one fills
-      e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.was = t;
+      e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.drawnAt ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.drawnAt = t; if (e.gaze && e.actor !== 'dog' && !/stuck|fall|flee|tumble/.test(e.st)) a.tq[a.id.Head].premultiply(q.setFromEuler(eu.set(0, e.gaze, 0)));
       if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
       for (let i = 0; i < N; i++) { // easing between poses, then down the skeleton
         const l = e.bones[i].slerp(a.tq[i], k), p = a.m.par[i], W = a.wq[i], X = a.wp[i], c = a.piv[i];
@@ -119,7 +127,7 @@ export function createActors(scene, counts) {
         const { x, y, z, w } = W, m0 = 1 - 2 * (y * y + z * z), m1 = 2 * (x * y - z * w), m2 = 2 * (x * z + y * w), m3 = 2 * (x * y + z * w), m4 = 1 - 2 * (x * x + z * z), m5 = 2 * (y * z - x * w), m6 = 2 * (x * z - y * w), m7 = 2 * (y * z + x * w), m8 = 1 - 2 * (x * x + y * y);
         D[o++] = m0; D[o++] = m1; D[o++] = m2; D[o++] = X.x - m0 * c.x - m1 * c.y - m2 * c.z; D[o++] = m3; D[o++] = m4; D[o++] = m5; D[o++] = X.y - m3 * c.x - m4 * c.y - m5 * c.z; D[o++] = m6; D[o++] = m7; D[o++] = m8; D[o++] = X.z - m6 * c.x - m7 * c.y - m8 * c.z;
       }
-      const hop = e.st === 'idle' && e.pose === 'volley' ? Math.abs(S(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? S(t * 2 + e.phase) * 0.08 : 0, f = e.st === 'stuck' ? e.fit : 1;
+      const hop = e.shock > 0 && /idle|perch/.test(e.st) ? Math.abs(S(t * 9 + e.phase)) * 0.3 * Math.min(1, e.shock * 2) : e.st === 'idle' && e.pose === 'volley' ? Math.abs(S(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? S(t * 2 + e.phase) * 0.08 : 0, f = e.st === 'stuck' ? e.fit : 1;
       M.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(f)); M.multiply(T.makeTranslation(0, -a.m.h / 2, 0)); a.mesh.setMatrixAt(row, M); a.look.array[row] = 10 + e.look; a.mesh.n++;
       if (e.wear) for (const k of e.wear) { const w = WEAR[k], b = a.id[w.bone], c = a.piv[b], f = w.fit?.[e.actor], g = f ? f[2] : 1; // follow the bone it sits on
         H.compose(a.wp[b], a.wq[b], s.set(1, 1, 1)).multiply(T.makeScale(g, g, g).setPosition(-c.x, (f ? f[0] : 0) - c.y, (f ? f[1] : 0) - c.z)).premultiply(M); wear[k].setMatrixAt(wear[k].n++, H); }

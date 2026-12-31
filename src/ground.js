@@ -93,7 +93,7 @@ function material(L, time, tex, waves, info, tW, hole) {
         diffuseColor.rgb*=mix(vec3(1.),vec3(.70,.63,.56),packed_)*mix(1.,1.05,loose);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.42),clamp(cave*7.,0.,.85))*(1.+clamp(-cave*3.2,0.,.16)); // creases darken, crests catch the light
         wet=smoothstep(-4.2,-.4,P.y-(${L.sea}.+sin(P.x*.3)*.5+sin(P.x*.11+1.)*.8)); { vec4 A; levelA(P,A); wet=max(wet,A.b*.95); }
-        diffuseColor.rgb*=mix(1.,.72,wet);
+        diffuseColor.rgb*=mix(1.,.72,wet)*(1.-.13*smoothstep(.55,.95,.5+.25*(sin(P.x*.09+uT*.16+sin(P.y*.07))+sin(P.y*.11-uT*.07+sin(P.x*.06+1.3))))); // cloud shadows, passing over
         sN=vec3((s1.gb*2.-1.)*.3*(1.-packed_*.85)*(1.-loose*.6)+(s2.gb*2.-1.)*.4*(1.-packed_*.6)+(s3.gb*2.-1.)*(.22+loose*.4),0.)*(1.-wet*.8);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.95,.32,wet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(0.,1.,0.)+gN+vec3(sN.x,0.,-sN.y)),0.)).xyz);'); };

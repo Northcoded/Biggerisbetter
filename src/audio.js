@@ -139,6 +139,8 @@ export const snip = () => { hiss('highpass', 3200, 5200, 0.05, 0.18); tone('squa
 export const drum = n => { tone('sine', 150, 42, 0.26, 0.6); hiss('highpass', 4000, 7000, 0.06, 0.1, 0.31); tone('triangle', [262, 330, 392, 330, 392, 523][n % 6], [262, 330, 392, 330, 392, 523][n % 6], 0.2, 0.14); };
 export const bark = () => { for (let i = 0; i < 2; i++) wob('sawtooth', 420, 210, 0.11, 0.28, 40, 40, 1300, i * 0.19); };
 export const siren = () => { for (let i = 0; i < 3; i++) { wob('sawtooth', 330, 880, 0.55, 0.13, 4, 8, 2200, i * 1.0); wob('sawtooth', 880, 330, 0.5, 0.13, 4, 8, 2200, 0.5 + i * 1.0); } };
+export const carAlarm = () => { for (let i = 0; i < 6; i++) { tone('square', 880, 880, 0.16, 0.028, i * 0.4); tone('square', 660, 660, 0.16, 0.028, i * 0.4 + 0.2); } };
+export const flap = () => { for (let i = 0; i < 5; i++) hiss('bandpass', 700, 300, 0.07, 0.09, i * 0.1); };
 export const eek = k => tone('triangle', 760 * k, 1500 * k, 0.22, 0.12);
 // The old-movie scream. Rare on purpose: never twice within 35 seconds.
 let lastClassic = -20;

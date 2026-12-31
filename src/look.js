@@ -73,7 +73,7 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if(sId>9.5){ vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(vPU),s1=dFdy(vPU); vec3 q1p=cross(q1,normal),q0p=cross(normal,q0); vec3 T=q1p*s0.x+q0p*s1.x,Bt=q1p*s0.y+q0p*s1.y; float det=max(dot(T,T),dot(Bt,Bt)); float k=det<1e-12?0.:inversesqrt(det)*faceDirection; vec2 nx=(gN.rg*2.-1.); nx.y=-nx.y; normal=normalize(normal+(T*nx.x+Bt*nx.y)*k); }
       else normal=normalize(normal+vMx*gBump.x+vMy*gBump.y+vMz*gBump.z);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vGlow>.5){ float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.6); totalEmissiveRadiance+=vec3(1.,.66,.12)*(rim*1.9+.42)*(.3+.7*uShimmer); }');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vGlow>.5){ float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.6); totalEmissiveRadiance+=vec3(1.,.66,.12)*(rim*2.4+.07)*(.3+.7*uShimmer); }');
   };
   const k = 'look' + keyN++; m.customProgramCacheKey = () => k; return m;
 }
@@ -104,6 +104,8 @@ function paintedSky() {
 }
 
 export const PHONE = matchMedia('(pointer: coarse)').matches;
+// Phones skip the effects pass, so the film grade goes straight into every material: richer colour, a little more contrast.
+if (PHONE) THREE.ShaderChunk.tonemapping_fragment += '\n#if defined( TONE_MAPPING )\n{ vec3 c=clamp(gl_FragColor.rgb,0.,1.); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.09); gl_FragColor.rgb=max(vec3(0.),mix(c,c*c*(3.-2.*c),.16)); }\n#endif\n';
 export function createPost(renderer, scene, camera) {
   const phone = PHONE; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.8;
   scene.environment = sky; scene.background = paintedSky(); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;

@@ -96,3 +96,7 @@ test('a tidal wave crosses the beach, fills a rut and drains away again', () => 
   for (let n = 0; n < 900; n++) { f.step(1 / 30); far = Math.max(far, f.at(20, -10)); for (let k = 0; k < 40; k++) deep = Math.max(deep, f.D[(n * 7919 + k * 104729) % f.D.length]); }
   assert.ok(far > 0.05, 'reached the towels: ' + far); assert.ok(f.at(0, 0) > 0.05, 'rut still holds water'); assert.ok(f.at(20, 0) < 0.03, 'flat sand drained'); assert.ok(deep < 3, 'stays sane');
 });
+test('animation and physics never share a field on a character', async () => {
+  const { readFileSync } = await import('node:fs'); const read = f => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+  assert.ok(/e\.was = \{/.test(read('engine/bodies.js'))); assert.ok(!/\be\.was\b/.test(read('actors.js')), 'physics owns e.was; people vanish if the animation uses it as a time');
+});

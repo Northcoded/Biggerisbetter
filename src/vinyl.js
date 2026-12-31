@@ -31,7 +31,7 @@ export function createVinyl() {
         if(isWhite>.5&&id<4.5&&cap<.5){ vec2 q=vec2((k-.5)*c*1.25+.5,1.-(asin(p.y)+.62)/1.24); q.x=1.-q.x; if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ float ink=1.-texture2D(tPrint,vec2((q.x+(id>2.?1.:0.))*.5,1.-q.y)).r; ink*=smoothstep(.15,.5,n3(p*34.)+.42-uAge*.22); col=mix(col,vec3(.03,.075,.15),ink*.85); } }
         // sun-faded film, scratches from being dragged about
         float big=n3(p*3.1),fine=n3(p*vec3(120.,14.,120.)+big*9.); col*=.86+.2*big; gScuff=smoothstep(.74,.92,n3(p*vec3(9.,60.,9.)+4.)*.6+fine*.5)*(.35+.65*uAge); col=mix(col,vec3(dot(col,vec3(.33)))*.6+.32,gScuff*.42); col*=1.-gSeam*.22;
-        float grit=n3(p*170.)*.55+n3(p*70.+3.)*.45, patchy=n3(p*4.3+7.)*.6+n3(p*11.)*.4; gSand=smoothstep(.0,.13,uSand*(.35+patchy*1.25+gSeam*.4)-grit*.8+.02); col=mix(col,vec3(.86,.66,.42)*(.8+grit*.45),gSand); col*=1.-uWet*.18; diffuseColor.rgb*=col;
+        float grit=n3(p*46.)*.45+n3(p*19.+3.)*.55, patchy=n3(p*4.3+7.)*.6+n3(p*11.)*.4; gSand=smoothstep(.0,.2,uSand*(.35+patchy*1.25+gSeam*.4)-grit*.8+.02); col=mix(col,vec3(.86,.66,.42)*(.88+grit*.24),gSand*.85); col*=1.-uWet*.18; diffuseColor.rgb*=col;
         float e=.0045; vec3 o=vO; float h0=skin(o); gB=vec3(skin(o+vec3(e,0.,0.))-h0,skin(o+vec3(0.,e,0.))-h0,skin(o+vec3(0.,0.,e))-h0)/e; gB+=(vec3(n3(p*150.),n3(p*150.+5.),n3(p*150.+9.))-.5)*gSand*.45;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor+gScuff*.35,.12,uWet*.8),.97,gSand);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal-(vMx*gB.x+vMy*gB.y+vMz*gB.z)*.85);')
