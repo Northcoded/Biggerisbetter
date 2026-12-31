@@ -76,3 +76,10 @@ test('a person can be bowled over and led again', () => {
   const w = createBodies({ L: level, sand: flat(), huts: [] }), e = person(0, 0); w.add(e, 'led'); w.free(e, { x: 4, y: 2, z: 0 }, { x: 0, y: 0, z: -4 }); run(w, { x: 20, y: 0.3, z: 0, r: 0.3, vx: 0, vz: 0 }, 120);
   assert.ok(e.x > 0.8 && e.y < 0.6, `${e.x} ${e.y}`); w.lead(e); assert.equal(e.mode2, 'led');
 });
+
+// ---- Rewards
+import { FEVER, feverAt, chainWorth, nearlyBig } from '../src/engine/rewards.js';
+test('fever doubles a chain, and near misses are only just out of reach', () => {
+  assert.equal(chainWorth(FEVER, true), chainWorth(FEVER, false) * 2); assert.ok(chainWorth(500, false) <= 1.3);
+  assert.ok(feverAt(3) > feverAt(0) && feverAt(99) <= 60); assert.ok(nearlyBig(1.1, 1) && !nearlyBig(1, 1) && !nearlyBig(1.4, 1));
+});

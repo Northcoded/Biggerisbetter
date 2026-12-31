@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PROPS, part, build, setSurf, surfOf } from '../props.js';
-import { surface, createPost } from '../look.js';
+import { surface, createPost, shimmer } from '../look.js';
 import { MATERIALS } from '../materials.js';
 import { createPeople } from '../people.js';
 import { createCloth } from '../cloth.js';
@@ -12,6 +12,8 @@ import { createClock } from './clock.js';
 import { SpatialGrid } from './spatial.js';
 import { addLoad, ballMass, driveResponse, loadOffset, starterAssist, pickupRange, growthMultiplier } from './physics.js';
 import { createBodies, hasBody, ROOTS } from './bodies.js';
+import { createPowers, mouthful, POWERS } from './powers.js';
+import { FEVER_TIME, feverAt, chainWindow, chainWorth, nearlyBig } from './rewards.js';
 import { createVinyl, vinyl } from '../vinyl.js';
 import * as sfx from '../audio.js';
 
@@ -81,6 +83,8 @@ for (const type in PROPS) {
 }
 const crowd = createPeople(L.people, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
 for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 + rng() * 0.2; ents.push({ T, mesh: null, actor: 'dog', look: 0, dog: true, x: p.x, z: p.z, ox: p.x, oz: p.z, y: 0.31 * s, h: 0.62 * s, hy: 0.31 * s, half: [0.15, 0.31, 0.33], long: 0.36 * s, thin: 0.14, s, wx: s, wy: s, yaw: p.yaw, q: new THREE.Quaternion(), st: 'idle', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: T.label, need: sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot, dirty: true, phase: rng() * 9, heat: 0, burn: 0, char: 0, fit: 1, run: 0, tint: new THREE.Color() }); }
+for (const e of ents) if (e.T && !e.person && e.st !== 'hidden' && e.st !== 'roof' && !e.isGate) { e.T.count = (e.T.count || 0) + 1; e.T.eats = e.need; }
+const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
 const stuck = [], bodies = createBodies({ L, sand, huts: bricks.huts, phone: PHONE });
 const rules = level.createRules({ L, ents, world, sand, take, release, say, toast, blast, openGate: () => bodies.openGate(), slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });
 
@@ -148,10 +152,37 @@ function attach(e) {
 }
 // Every pickup kicks the whole ball outward like jelly; quick ones in a row climb a scale and count for more.
 let combo = 0, comboT = 0, stage = 0;
+let fever = 0, best = 0, fevers = 0, chain = 0;
 function grow(g, small) {
-  g *= (small ? 1 : growthMultiplier(ball.r)) * (1 + Math.min(0.3, combo * 0.01)); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
-  if (!small) { combo++; comboT = 1.3; }
+  g *= (small ? 1 : growthMultiplier(ball.r)) * (ball.r > 0.75 ? 0.88 : 1) * chainWorth(combo, fever > 0); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
+  if (small) { if (fever) comboT = Math.max(comboT, 0.5); return; }
+  combo++; chain++; comboT = chainWindow(fever > 0); best = Math.max(best, combo); if (!fever && chain >= feverAt(fevers) && state === 'play' && !rules.active) startFever();
 }
+// Fever: a long enough chain earns eight seconds of everything counting double. Let it go quiet and it ends early.
+function startFever() { fever = FEVER_TIME; fevers++; sfx.fever(); banner('FEVER'); document.body.classList.add('fever'); ball.pulseV += 2; world.burst(ball.x, ball.y + ball.r, ball.z, 0.03 + ball.r * 0.02, 3 + ball.r * 2.4, 0xffc21f); }
+function endFever() { fever = 0; chain = 0; document.body.classList.remove('fever'); sfx.cool(); if (combo) toast(`${combo} in a row`); toastT = 2.4; }
+function banner(text) { const s = $('stage'); s.textContent = text; s.classList.remove('on'); void s.offsetWidth; s.classList.add('on'); }
+
+// ---------- Power-ups
+const powers = createPowers({ scene, L, free: (x, z) => !bricks.huts.some(H => Math.abs(x - H.x) < H.w / 2 + 2 && Math.abs(z - H.z) < H.d / 2 + 2) && !grid.query(x, z, 1 + ball.r, nearList).some(e => e.need > 0.3 && e.st !== 'stuck' && Math.hypot(e.x - x, e.z - z) < e.foot + 0.9 + ball.r),
+  onGet(k, p) {
+    sfx.power(); banner(p.name); toast(p.line); toastT = 2.4; tally['Power-ups'] = (tally['Power-ups'] || 0) + 1; ball.pulseV += 3; world.burst(ball.x, ball.y + ball.r, ball.z, 0.03 + ball.r * 0.018, 3 + ball.r * 2, p.color);
+    if (k === 'rocket') { ball.vy = Math.sqrt(2 * 16 * (3.4 + ball.r * 2.6)); ball.air = true; ball.meteor = true; ball.squash = -0.25; sfx.rocket(); world.cloud(ball.x, 0.3, ball.z, 10, 0.25 + ball.r * 0.3, 2 + ball.r * 2, [0xffffff, 0xffe9b8], 0.8); if (rules.onGround(ball)) blast(ball.x, ball.z, ball.r * 3 + 2, 3); }
+  },
+  onEnd() { sfx.cool(); },
+  burp(n) { const r = ball.r; sfx.burp(n); ball.pulseV += 3.5; shake = Math.max(shake, 0.25); say({ x: ball.x, y: ball.y + r * 0.6, z: ball.z, st: 'burp' }, ['BURP', 'Buuurp', 'Pardon', 'BRAAAP'][n - 1], 0.9); world.cloud(ball.x, r, ball.z, 12, 0.22 + r * 0.25, 3 + r * 3, [0xc9e88a, 0xe4f5b5], 0.5); if (rules.onGround(ball)) sand.ripple(ball.x, ball.z, Math.min(0.9, 0.12 + r * 0.2), 9 + r * 3, r * 6 + 3); blast(ball.x, ball.z, r * 5 + 3, 4.6 + r * 0.6, 0.75); },
+});
+// ---------- Nearly big enough: the next things on the menu shimmer and fidget, so there is always one more to go for.
+let near = [], nearT = 0, target = null;
+function unlight(e) { e.near = 0; e.dirty = true; if (e.st !== 'hidden') recolour(e); }
+function tickNear(dt) {
+  if ((nearT -= dt) > 0) return; nearT = 0.3; const on = state === 'play' && !rules.active, r = ball.r, R = 9 + r * 9, was = near; near = [];
+  if (on) for (const e of grid.query(ball.x, ball.z, R, nearList)) if (e.mesh && !e.isGate && nearlyBig(e.need, r) && e.hut === undefined && !/stuck|hidden|roof|hang/.test(e.st) && !e.burn) { e.nd = Math.hypot(e.x - ball.x, e.z - ball.z); if (e.nd < R) near.push(e); }
+  near.sort((a, b) => a.nd - b.nd).length = Math.min(near.length, 12); for (const e of near) if (!e.near) e.near = 1e-3;
+  let rang = 0; for (const e of was) if (!near.includes(e) || !on) { const got = e.need <= r && e.st !== 'stuck' && e.st !== 'hidden' && e.nd < R; unlight(e); if (got && rang++ < 6) { world.burst(e.x, e.y + e.hy, e.z, 0.025 + r * 0.012, 1.6 + r, 0xffe14a); if (e.b && e.mode2 === 'free') knock(e, 0, 2.6, 0, 1.2); else { e.wob = 1; e.wt = 0; } } } if (rang) sfx.ding();
+  target = null; if (on) for (const T of Object.values(PROPS)) if (T.count > 1 && !T.sea && T.eats > r && (!target || T.eats < target.eats)) target = T;
+}
+const nearList = [];
 // The camera holds still while you swell, then a growth spurt throws it back and a new size of thing is on the menu.
 function spurt(text) {
   const was = ball.r; ball.grown = Math.max(ball.grown, (was * 1.06) ** 3); ball.pulseV += 3.4; ball.rush = 1; shake = Math.max(shake, 0.16); sfx.spurt(stage);
@@ -214,10 +245,14 @@ function traces(e, floor) {
 }
 // One tick of the shared world, with the ball as part of it.
 function physics(dt, from) {
-  thudT -= dt; const out = bodies.step(dt, ball, from, ballMass(ball), stuck, hit), dx = out.x - ball.x, dz = out.z - ball.z;
+  thudT -= dt; const out = bodies.step(dt, ball, from, ballMass(ball) * powers.fx.clout, stuck, hit, ball.r * powers.fx.reach), dx = out.x - ball.x, dz = out.z - ball.z;
   if (Math.abs(dx) + Math.abs(dz) > 1e-4) { const wx = (ball.x - from.x) / dt, wz = (ball.z - from.z) / dt; ball.vx += out.vx - wx; ball.vz += out.vz - wz; ball.x = out.x; ball.z = out.z; }
   if (out.y > ball.y + 0.015) { ball.y = Math.min(out.y, ball.y + 6 * dt); if (ball.air) ball.vy = Math.max(ball.vy, 0); ball.perched = true; }
   for (const k of knocked) knock(...k); knocked.length = 0; for (const e of crumbled) if (e.b) crumbleCastle(e); crumbled.clear();
+  // Wedged? Lean on it for a moment and something gives: the wall behind, or whatever is in the way.
+  if (Math.hypot(ball.ix || 0, ball.iz || 0) > 0.5 && !ball.air && Math.hypot(out.x - from.x, out.z - from.z) < dt * 0.5) ball.jam = (ball.jam || 0) + dt; else ball.jam = Math.max(0, (ball.jam || 0) - dt * 2);
+  if (ball.jam > 0.7) { ball.jam = 0; const r = ball.r, x = ball.ix, z = ball.iz; ball.squash = 0.16; shake = Math.max(shake, 0.2); sfx.thud(0.6); if (r >= BRICK.need) for (const d of [1.1, 1.8]) bricks.punch(ball.x + x * r * d, r, ball.z + z * r * d, r * 0.9, x * 4, z * 4);
+    for (const e of grid.query(ball.x, ball.z, r * 1.5 + 1, wakeList)) if (e.b && !e.isGate && e.m < ballMass(ball) * 1.5 && ((e.x - ball.x) * x + (e.z - ball.z) * z) > -0.2) { const side = Math.sign((e.x - ball.x) * -z + (e.z - ball.z) * x) || 1; knock(e, x * 2.5 - z * side * 2.5, 3.2, z * 2.5 + x * side * 2.5, 2); } }
   bodies.read(dt, clock, traces);
   // The bank of sand in front of the ball carries whatever is lying in it.
   const sp = Math.hypot(ball.vx, ball.vz); if (!ball.air && sp > 0.6 && rules.onGround(ball)) { const r = ball.r, R = r * 1.75 + 0.3; for (const e of grid.query(ball.x, ball.z, R, wakeList)) { if (!e.b || e.mode2 !== 'free' || (e.person && e.st !== 'tumble')) continue; const ex = e.x - ball.x, ez = e.z - ball.z, d = Math.hypot(ex, ez) || 0.1, ahead = (ex * ball.vx + ez * ball.vz) / (d * sp); if (d > R || ahead < -0.2 || e.y - e.thin > r) { if (d < r * 1.3 + e.foot) e.b.wakeUp(); continue; } e.b.wakeUp(); const k = (1 - d / (R + e.foot)) * (0.4 + 0.6 * ahead) * Math.min(1, r / Math.max(0.2, e.long)) * dt * (r >= e.need ? 7 : 11); bodies.shove(e, (ball.vx * 0.8 + ex / d * sp * 0.5) * k, sp * 0.3 * k, (ball.vz * 0.8 + ez / d * sp * 0.5) * k, 0.8); } }
@@ -228,7 +263,7 @@ function take(e) {
     if (o === e || !o.b || o.isGate || o.m > ballMass(ball) * 2) continue; const root = ROOTS[o.type]; if (root && o.mode2 === 'rooted' && root > ballMass(ball) * sp * 0.5) continue; const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz) || 0.1; if (o.mode2 === 'free' && o.st !== 'tumble' && Math.hypot(o.vx || 0, o.vz || 0) > sp * 0.7) continue; knock(o, ball.vx * 0.75 * k + dx / d * sp * 0.35 * k, (1 + sp * 0.3) * k * (0.7 + Math.random() * 0.6), ball.vz * 0.75 * k + dz / d * sp * 0.35 * k, 2.5); } }
   grid.remove(e);
   if (e.mode2 !== 'free' || !e.b) { orient(e); if (e.gy) e.y += e.gy; } if (e.b) bodies.wake(e.x, e.z, e.foot + 1.2, grid.query(e.x, e.z, e.foot + 1.2, wakeList)); bodies.remove(e);
-  attach(e); addLoad(ball, e); stuck.push(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); grow(e.gain); sfx.pop(ball.r, combo, e.gain / ball.grown);
+  attach(e); addLoad(ball, e); stuck.push(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); if (e.near) { near = near.filter(o => o !== e); unlight(e); } if (e.need > ball.r && !e.isGate) { sfx.squelch(); shake = Math.max(shake, 0.2); } grow(e.isGate || rules.active ? e.gain : mouthful(e.gain, e.need, ball.r, ball.grown) * (powers.fx.pull ? 0.6 : 1)); sfx.pop(ball.r, combo, e.gain / ball.grown);
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
   if (e.T === PROPS.towel) clothOn(e);
@@ -257,9 +292,9 @@ let slowmo = 0;
 
 function moveBall(dt) {
   const from = { x: ball.x, y: ball.y, z: ball.z };
-  const i = input.read(), r = ball.r, top = (5.4 + r * 3.1) * (1 + ball.rush * 0.15), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  const i = input.read(), r = ball.r, fx = powers.fx, top = (5.4 + r * 3.1) * (1 + ball.rush * 0.15) * fx.speed * (fever ? 1.1 : 1), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   ball.ix=ix; ball.iz=iz;
-  const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * (ball.air ? 0.3 : 1));
+  const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * fx.speed * (ball.air ? ball.meteor ? 0.7 : 0.3 : 1));
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
   if (rules.isWet(ball) && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = rules.isWet(ball);
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
@@ -306,6 +341,7 @@ function toss(dt) { // the ripple reaches people a moment after you land
   for (let i = shocks.length - 1; i >= 0; i--) { const s = shocks[i]; s.t += dt; const front = s.t * s.v; for (const e of s.list) { if (e.tossed === s || Math.hypot(e.x - s.x, e.z - s.z) > front) continue; e.tossed = s; if (/stuck|fall|hidden/.test(e.st)) continue; const k = 1 - e.sd / s.R; if (e.b) { const w = k * (1 + s.r * 1.5), root = ROOTS[e.type], f = 1 / Math.max(1, Math.sqrt(e.m)); if (root && e.mode2 === 'rooted' && w * s.r < root) { e.wob = 1; e.wt = 0; continue; } if (e.person && w < 1.3) { e.wob = 1; e.wt = 0; continue; } const d = e.sd + 0.1; knock(e, (e.x - s.x) / d * w * 1.1 * f, (1.4 + w * 1.5) * f, (e.z - s.z) / d * w * 1.1 * f, 2.5); continue; } e.wob = 1; e.wt = 0; e.base = e.st; e.st = 'fall'; e.vy = (1.2 + s.r * 1.9) * k + 0.8; e.vx = (e.x - s.x) / (e.sd + 0.1) * k * s.r * 1.3; e.vz = (e.z - s.z) / (e.sd + 0.1) * k * s.r * 1.3; if (PLANTED.has(e.T)) e.vx = e.vz = 0; } if (front > s.R) shocks.splice(i, 1); }
 }
 function slam(v) {
+  if (ball.meteor) { ball.meteor = false; const r = ball.r; sfx.crash(); shake = Math.max(shake, 0.7); if (rules.onGround(ball)) { blast(ball.x, ball.z, r * 6 + 4, 6.5 + r, 0.9); world.cloud(ball.x, 0.4, ball.z, 22, 0.3 + r * 0.35, 4 + r * 4, [0xf0d8b0, 0xf6e3bd, 0xe3c7a0], 1); } world.burst(ball.x, r, ball.z, 0.04 + r * 0.02, 5 + r * 3, 0xffc21f); }
   const r = ball.r; ball.squash = Math.min(0.3, v * 0.035); shake = Math.max(shake, Math.min(0.5, r * 0.13)); sfx.thud(Math.min(1, 0.3 + r * 0.3));
   world.puff(ball.x, 0.1, ball.z, 14, 0.06 + r * 0.08, 2 + r * 2, [0xf6d79c, 0xffe9b8]);
 if (!rules.onGround(ball)) return;
@@ -396,7 +432,7 @@ function moveEnts(dt) {
 // Resolve contacts after movement; candidates include full prop extents.
 function ballContacts(dt) {
   const r = ball.r;
-  const attraction=pickupRange(r), assist=starterAssist(r);
+  const fx = powers.fx, big = r * fx.reach, magnet = fx.pull, attraction=magnet ? powers.r0 * 3 + 3.2 + r : pickupRange(r), assist=starterAssist(r);
   const candidates = grid.query(ball.x, ball.z, attraction + 0.25, nearby);
   physicsStats.ballCandidates = candidates.length;
   for (const e of candidates) {
@@ -404,9 +440,9 @@ function ballContacts(dt) {
     let dx = e.x - ball.x, dz = e.z - ball.z, d = Math.hypot(dx, dz) || 0.001;
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Close enough and small enough: it gets sucked in.
-    const edible = r >= e.need, body = e.b && e.mode2 === 'free';
-    if (edible && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && e.mode2 !== 'rooted' && e.hut === undefined && /idle|flee|fall|tumble/.test(e.st) && d < (e.long > r * 0.45 ? r * 1.12 : attraction) + e.foot && !ball.air) {
-      const pace = 2.5 + r * 3.2 + assist * 3.5; if (body) { const k = Math.min(1, dt * 9), v = e.b.linvel(); e.b.setLinvel({ x: v.x + (-dx / d * pace + ball.vx * 0.5 - v.x) * k, y: v.y, z: v.z + (-dz / d * pace + ball.vz * 0.5 - v.z) * k }, true); }
+    const edible = (e.isGate ? r : big) >= e.need, body = e.b && e.mode2 === 'free';
+    if (edible && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && e.mode2 !== 'rooted' && e.hut === undefined && /idle|flee|fall|tumble/.test(e.st) && d < (!magnet && e.long > r * 0.45 ? r * 1.12 : attraction) + e.foot && (magnet || !ball.air)) {
+      const pace = (2.5 + r * 3.2 + assist * 3.5) * (magnet ? 1.5 : 1); if (magnet && body && d > r * 1.6 && e.y - e.hy < r * 0.5) bodies.shove(e, 0, dt * 17, 0, 0.05); if (body) { const k = Math.min(1, dt * 9), v = e.b.linvel(); e.b.setLinvel({ x: v.x + (-dx / d * pace + ball.vx * 0.5 - v.x) * k, y: v.y, z: v.z + (-dz / d * pace + ball.vz * 0.5 - v.z) * k }, true); }
       else { const pull = Math.min(d, pace * dt); e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); dx = e.x - ball.x; dz = e.z - ball.z; d = Math.hypot(dx, dz) || 0.001; }
     }
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = Math.max(touch, r * 0.86), gap = ball.y - r;
@@ -439,6 +475,8 @@ function updateAttachments(dt) {
   for (const b of bricks.stuck) b.d += (r + 0.1 - b.d) * Math.min(1, dt * 22);
 }
 function writeEnts(dt) {
+  shimmer.value = 0.5 + 0.5 * Math.sin(clock * 5.5);
+  for (const e of near) { e.near = Math.min(1, e.near + dt * 2.5); e.col.copy(e.tint).addScalar(2); e.dirty = true; if (Math.random() < dt * 0.9) world.spray(e.x + (Math.random() - 0.5) * e.foot, e.y + e.hy, e.z + (Math.random() - 0.5) * e.foot, 0, 2 + Math.random(), 0, 0.02 + e.long * 0.02, 0xffe14a); }
   crowd.begin(); frustum.setFromProjectionMatrix(m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift;
   for (const e of ents) {
@@ -448,7 +486,7 @@ function writeEnts(dt) {
        e.dirty = false;
     }
     if (e.person || e.dog) { if (inView(e)) { const dx = e.x - camera.position.x, dy = e.y - camera.position.y, dz = e.z - camera.position.z; crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); } continue; }
-    if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
+    if (!e.mesh) continue; const k = (e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1)) * (e.near ? 1 + 0.035 * e.near * Math.sin(clock * 11 + e.phase * 7) : 1);
     m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
   }
   crowd.flush(); cloth.draw();
@@ -478,14 +516,15 @@ function placeCam(dt) {
   // A heavy, damped pull-back: it eases in, drifts out over a couple of seconds and eases to a stop.
   for (let n = 0; n < 3; n++) { zoomV += ((hold - zoom) * 3.6 - zoomV * 3.8) * dt / 3; zoom += zoomV * dt / 3; }
   const D = (menu ? 5.2 : 2.4 + zoom * 13 - Math.max(0, zoom - 2.2) * 2.6) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
-  look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
+  look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9 + Math.max(0, ball.y - ball.r * 2) * 0.55, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
   camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
   camera.lookAt(look);
 }
 function hud(dt) {
-  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo) { c.n = combo; c.textContent = combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
-  $('goaltext').textContent = rules.goalText(ball, beaten);
+  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? `${combo} ×2` : combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
+  $('goaltext').textContent = rules.goalText(ball, beaten); const nx = target ? `Next: ${target.label.toLowerCase()}, ${Math.max(1, Math.ceil((target.eats - ball.r) * 200))} cm to go` : ''; if ($('next').textContent !== nx) $('next').textContent = nx;
+  { const k = powers.kind, el = $('power'); el.hidden = !k; if (k) { if (el.k !== k) { el.k = k; $('powername').textContent = POWERS[k].name; el.style.setProperty('--c', '#' + POWERS[k].color.toString(16).padStart(6, '0')); } $('powerfill').style.transform = `scaleX(${powers.part})`; } else el.k = null; }
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
   for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > 90 ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
@@ -493,12 +532,12 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt);
+    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { powers.clear(); if (fever) endFever(); } tickNear(dt);
     for (const e of ents) if (e.st !== 'stuck' && !(e.b && e.mode2 === 'free') && (e.dirty || e.person || e.dog)) { orient(e); if (e.rise > 0) { const k = Math.max(0, e.rise / 0.45); e.q.slerp(e.q1, k * k); e.y = e.hy + (Math.min(e.y0, e.hy) - e.hy) * k * k; } else if (e.y0 !== undefined) { e.y0 = undefined; if (e.st === 'flee' || e.st === 'idle') e.y = e.hy; } }
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !rules.active) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
-    if ((comboT -= dt) <= 0) combo = 0; ball.rush = Math.max(0, ball.rush - dt * 0.7);
+    if ((comboT -= dt) <= 0) { if (fever) endFever(); combo = chain = 0; } if (fever && (fever -= dt) <= 0) endFever(); if (fever && Math.random() < dt * 22) { const a = Math.random() * 6.28, r = ball.r * 1.15; world.spray(ball.x + Math.cos(a) * r, ball.y + ball.r * (Math.random() * 1.4 - 0.3), ball.z + Math.sin(a) * r, ball.vx * 0.2, 1.5 + Math.random() * 2, ball.vz * 0.2, 0.03 + ball.r * 0.025, [0xff5a4e, 0xffc21f, 0x2fe0d0, 0xff6ad5][Math.random() * 4 | 0]); } ball.rush = Math.max(0, ball.rush - dt * 0.7);
     ball.pulseV += (-ball.pulse * 420 - ball.pulseV * 15) * dt; ball.pulse = Math.min(0.2, ball.pulse + ball.pulseV * dt);
     if (!beaten && rules.finished(ball)) finish();
   }
@@ -510,12 +549,12 @@ function draw(dt) {
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
-  writeEnts(dt); drawFire(dt); drawDrops();
+  writeEnts(dt); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
   world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
 }
 function finish() {
   beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
-  $('score').textContent = `${complaints} of ${SCENE_N} complaints received`; $('done').hidden = false; $('keep').focus();
+  $('score').textContent = `${complaints} of ${SCENE_N} complaints received. Longest chain: ${best}`; $('done').hidden = false; $('keep').focus();
 }
 $('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); if (benchmarkMode) startBenchmark(); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
@@ -528,7 +567,6 @@ let last = performance.now(), shadowTurn = false, meter = null;
 // Tap the size readout for a small speed meter.
 $('size').style.pointerEvents = 'auto'; $('size').addEventListener('click', () => { if (meter) { meter.el.remove(); meter = null; return; } const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:14px;top:calc(8px + env(safe-area-inset-top));font:700 13px ui-monospace,monospace;color:#fff;background:#0009;padding:4px 8px;border-radius:6px;z-index:50;pointer-events:none'; document.body.append(el); meter = { el, n: 0, t: 0, c: 0 }; });
 const simClock = createClock(), quality = createQualityController(post.level, pixel, PHONE ? Math.min(pixel, 1.4) : .65);
-const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
 let benchmark = null;
 function startBenchmark() {
   const read=input.read;
@@ -569,7 +607,7 @@ function loop(now) {
 for (const [i, e] of ents.entries()) { e.bodyId = i; e.far = false; e.gy = e.gx = e.gz = 0; orient(e); }
 for (const e of ents) { if (/hidden|roof|perch|swim|buried|lie|hang/.test(e.st) || (e.person && (e.pose === 'sit' || e.hut !== undefined)) || (!e.person && !e.dog && !e.solid)) continue; bodies.add(e, e.person || e.dog || e.T?.mover ? 'led' : ROOTS[e.type] ? 'rooted' : 'free'); if (e.mode2 === 'free' && !e.sea) e.b.sleep(); }
 grid.rebuild(ents, e => !['stuck','roof','hidden','topple','perch'].includes(e.st));
-window.game = { bodies, knock, blast, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
+window.game = { bodies, knock, blast, powers, get near() { return near; }, get fever() { return fever; }, get combo() { return combo; }, get best() { return best; }, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
 requestAnimationFrame(loop);
 $('go').textContent = benchmarkMode ? 'Run benchmark' : 'Roll'; $('go').disabled = false;
 

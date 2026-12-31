@@ -40,15 +40,17 @@ export const sky = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.
 
 // One material for everything. Vertex attribute "surf": 0 smooth, 1 wood, 2 cloth, 3 thatch, 4 plaster, 5 bark, 6 hair, 10+ a scanned object with its own texture.
 let keyN = 0;
+export const shimmer = { value: 0 }; // a copy whose colour is lifted by 2 gets a golden rim that beats with this
 export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint: per-copy [colour to change, how far round the wheel]
   const m = new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0, ...o });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tSurf: { value: tSurf }, tCol: { value: tCol }, tNor: { value: tNor }, tBig: { value: tBig }, tBigN: { value: tBigN } });
+    Object.assign(sh.uniforms, { tSurf: { value: tSurf }, tCol: { value: tCol }, tNor: { value: tNor }, tBig: { value: tBig }, tBigN: { value: tBigN }, uShimmer: shimmer });
     if (repaint) sh.vertexShader = '#define REPAINT\nattribute vec2 paint; varying vec2 vPaint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint=paint;');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute float surf; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <color_vertex>', `#include <color_vertex>
+      attribute float surf; varying float vSurf, vGlow; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <color_vertex>', `#include <color_vertex>
+      vGlow=0.;
       #if defined(USE_COLOR) && defined(USE_INSTANCING_COLOR)
-      if(surf>7.5&&surf<8.5) vColor.rgb=color.rgb*max(instanceColor.r,max(instanceColor.g,instanceColor.b)); // 8: keeps its own colour, but still darkens
+      vec3 ic=instanceColor.rgb; vGlow=step(1.75,min(ic.r,min(ic.g,ic.b))); ic-=2.*vGlow; vColor.rgb=color.rgb*(surf>7.5&&surf<8.5?vec3(max(ic.r,max(ic.g,ic.b))):ic); // 8: keeps its own colour, but still darkens
       #endif`).replace('#include <project_vertex>', `#include <project_vertex>
       vSurf=${fixed ? fixed.toFixed(1) : 'surf'}; vPU=uv; vOP=position; vON=normal; mat3 M=mat3(modelViewMatrix);
       #ifdef USE_INSTANCING
@@ -56,7 +58,7 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
       #endif
       vMx=normalize(M[0]+1e-6); vMy=normalize(M[1]+1e-6); vMz=normalize(M[2]+1e-6);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor,tBig,tBigN; ${repaint ? 'varying vec2 vPaint;' : ''} varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
+      precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor,tBig,tBigN; ${repaint ? 'varying vec2 vPaint;' : ''} varying float vSurf, vGlow; uniform float uShimmer; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5); if(sId>7.5&&sId<9.) sId=0.; if(sId>6.5&&sId<7.5){ sId=2.; diffuseColor.rgb=diffuse*vec3(1.,.92,.76)*smoothstep(.05,.75,max(vColor.r,max(vColor.g,vColor.b))); } // 7: the undyed stripe
       if(sId>99.5){ vec3 k=texture(tBig,vec3(vPU,sId-100.)).rgb; gN=texture(tBigN,vec3(vPU,sId-100.)).rgb;
@@ -70,7 +72,8 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(sId>9.5) roughnessFactor=clamp(gN.b,.25,1.); else if(sId>.5) roughnessFactor=sId<1.5?.7:sId<2.5?.98:.9;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if(sId>9.5){ vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec2 s0=dFdx(vPU),s1=dFdy(vPU); vec3 q1p=cross(q1,normal),q0p=cross(normal,q0); vec3 T=q1p*s0.x+q0p*s1.x,Bt=q1p*s0.y+q0p*s1.y; float det=max(dot(T,T),dot(Bt,Bt)); float k=det<1e-12?0.:inversesqrt(det)*faceDirection; vec2 nx=(gN.rg*2.-1.); nx.y=-nx.y; normal=normalize(normal+(T*nx.x+Bt*nx.y)*k); }
-      else normal=normalize(normal+vMx*gBump.x+vMy*gBump.y+vMz*gBump.z);`);
+      else normal=normalize(normal+vMx*gBump.x+vMy*gBump.y+vMz*gBump.z);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vGlow>.5){ float rim=pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),1.6); totalEmissiveRadiance+=vec3(1.,.66,.12)*(rim*1.9+.42)*(.3+.7*uShimmer); }');
   };
   const k = 'look' + keyN++; m.customProgramCacheKey = () => k; return m;
 }

@@ -75,7 +75,7 @@ export function createWorld(scene, L, renderer) {
   }
   // One clod of sand with somewhere to be.
   const GRAIN = [0xf0d8b0, 0xe3c7a0, 0xf6e3bd].map(c => new THREE.Color(c));
-  function spray(x, y, z, vx, vy, vz, size) { const p = ps[pi]; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.g = 13; p.drag = 0; p.s = size * (0.6 + Math.random() * 0.9); p.life = p.max = 0.7 + Math.random() * 0.5; pts.setColorAt(pi, GRAIN[Math.random() * 3 | 0]); pi = (pi + 1) % N; pts.instanceColor.needsUpdate = true; }
+  function spray(x, y, z, vx, vy, vz, size, color) { const p = ps[pi]; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.g = 13; p.drag = 0; p.s = size * (0.6 + Math.random() * 0.9); p.life = p.max = 0.7 + Math.random() * 0.5; pts.setColorAt(pi, color ? col.set(color).multiplyScalar(2.2) : GRAIN[Math.random() * 3 | 0]); pi = (pi + 1) % N; pts.instanceColor.needsUpdate = true; }
   // Slow, hanging clouds (dust, smoke, steam) and firework bursts.
   const SM = 170, sg = new THREE.InstancedBufferGeometry(), sq = new THREE.PlaneGeometry(1, 1); sg.index = sq.index; sg.setAttribute('position', sq.attributes.position); const sa = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4), sc2 = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4); sg.setAttribute('at', sa); sg.setAttribute('tint', sc2);
   const smoke = Array.from({ length: SM }, () => ({ life: 0 })); let si = 0;

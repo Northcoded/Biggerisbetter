@@ -110,6 +110,19 @@ export const steam = () => hiss('highpass', 3000, 1500, 1.4, 0.14);
 export const whoosh = () => hiss('bandpass', 300, 1400, 0.5, 0.12);
 export const rocket = () => { hiss('bandpass', 700, 3200, 0.45, 0.06); tone('sine', 160, 40, 0.4, 0.3, 0.45); hiss('highpass', 2500, 5000, 0.7, 0.07, 0.5); };
 export const crash = () => { hiss('lowpass', 1800, 120, 1.6, 0.4); tone('sine', 90, 28, 0.9, 0.5); };
+// Rewards
+const notes = (list, gap, vol, type = 'triangle', at = 0) => list.forEach((f, i) => tone(type, f, f, 0.32, vol, at + i * gap));
+export const power = () => { hiss('bandpass', 500, 4200, 0.35, 0.12); notes([392, 523, 659, 784, 1047, 1319], 0.055, 0.11); tone('sine', 90, 180, 0.4, 0.25); };
+export const fever = () => { hiss('highpass', 1200, 6000, 0.6, 0.08); notes([523, 659, 784, 1047, 784, 1047, 1319, 1568], 0.06, 0.12, 'square'); tone('sine', 60, 160, 0.5, 0.35); };
+export const cool = () => notes([784, 587, 440, 330], 0.08, 0.07);
+export const ding = () => { tone('sine', 1568, 1568, 0.5, 0.09); tone('sine', 2349, 2349, 0.7, 0.06, 0.07); };
+export const squelch = () => { tone('sine', 520, 130, 0.13, 0.2); hiss('bandpass', 900, 300, 0.12, 0.16, 0.03); };
+export function burp(n = 1) {
+  if (!ctx) return; const t = ctx.currentTime, dur = 0.45 + n * 0.12, o = ctx.createOscillator(), w = ctx.createOscillator(), wg = ctx.createGain(), f = ctx.createBiquadFilter(), g = env(0.5, t, dur);
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(120, t); o.frequency.linearRampToValueAtTime(78 - n * 6, t + dur); w.type = 'square'; w.frequency.value = 27; wg.gain.value = 24; w.connect(wg).connect(o.frequency);
+  f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(780, t + dur * 0.35); f.frequency.linearRampToValueAtTime(240, t + dur);
+  o.connect(f).connect(g).connect(master); o.start(t); w.start(t); o.stop(t + dur + 0.05); w.stop(t + dur + 0.05); tone('sine', 70, 38, 0.4, 0.35);
+}
 // The old-movie scream. Rare on purpose: never twice within 35 seconds.
 let lastClassic = -20;
 export function classicScream() {

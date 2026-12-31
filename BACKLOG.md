@@ -6,8 +6,7 @@ Ideas parked for later. The beach stays the reference playground for all engine 
 
 - **Character AI:** Independent activities, relationships, group reactions, escape attempts and emergent comedy.
 - **Destruction:** Material-aware structural failure, heavier debris, more convincing collapse and wider physical chain reactions.
-- **Power-ups:** Magnet, energy drink, sticky toffee, firework launch and dodgy prawn, about 8 seconds each.
-- **Almost big enough:** Things just out of reach wobble and glow. Fever mode for long chains. Rare golden objects. Collection book, instant replay and a daily beach.
+- **More rewards:** Rare golden objects, a collection book, instant replay and a daily beach.
 - **Replayability:** Hidden objectives, alternate routes, collectible discoveries and different scene outcomes.
 - **Cinematography:** Automatic comedy replays, slow-motion highlights and optional photo mode.
 - **Audio:** Spatial sound, material-specific impacts, richer crowd reactions and expressive character voices.

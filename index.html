@@ -33,6 +33,12 @@
   .say { position:fixed; left:0; top:0; background:var(--paper); padding:4px 10px; border-radius:12px; font-size:14px; font-weight:800; pointer-events:none; white-space:nowrap; opacity:0; }
   #stick { position:fixed; width:110px; height:110px; margin:-55px; border-radius:50%; border:3px solid rgba(255,246,226,.7); pointer-events:none; display:none; }
   #knob { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px; border-radius:50%; background:var(--paper); }
+  #next { margin-top:6px; font-size:13px; text-wrap:balance; } 
+  #power { position:fixed; left:50%; bottom:calc(128px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(230px,52vw); text-align:center; font-size:18px; font-weight:900; color:var(--paper); text-shadow:0 2px 0 var(--ink); pointer-events:none; }
+  #power[hidden] { display:none; } #power div { height:12px; margin-top:5px; border-radius:6px; background:rgba(74,36,24,.5); overflow:hidden; } #powerfill { display:block; height:100%; border-radius:6px; background:var(--c,#ffc21f); transform-origin:left; }
+  #heat { position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity .35s; background:radial-gradient(ellipse at center,transparent 58%,rgba(255,140,30,.35) 82%,rgba(255,70,90,.62)); }
+  .fever #heat { opacity:1; animation:heat .55s ease-in-out infinite alternate; } .fever #combo { color:#ffe14a; font-size:36px; } @keyframes heat { to { opacity:.62; } }
+  @media (prefers-reduced-motion:reduce) { .fever #heat { animation:none; } }
   #scenes { font-size:14px; font-weight:800; color:var(--paper); text-shadow:0 1px 0 var(--ink); margin-top:4px; }
   .panel { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; pointer-events:none; }
   .panel[hidden] { display:none; }
@@ -49,7 +55,8 @@
 </head>
 <body>
 <canvas id="game" aria-label="Bigger is Better game view"></canvas>
-<div id="top"><div><div id="size"></div><div id="scenes"></div></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div></div></div>
+<div id="top"><div><div id="size"></div><div id="scenes"></div></div><div id="goal"><span id="goaltext"></span><div id="bar"><div id="fill"></div></div><div id="next"></div></div></div>
+<div id="heat"></div><div id="power" hidden><span id="powername"></span><div><span id="powerfill"></span></div></div>
 <div id="stage" aria-live="polite"></div><div id="combo"></div><div id="toast"></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="mute" aria-pressed="false">Sound on</button>

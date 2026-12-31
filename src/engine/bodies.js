@@ -64,7 +64,7 @@ export function createBodies({ L, sand, huts, phone }) {
     const list = shapes(e), root = ROOTS[e.type]; e.cols = list.map(c => own(world.createCollider(c.setMass(e.m / list.length).setFriction(rolls ? 0.7 : 0.55).setRestitution(rolls ? 0.35 : 0.12).setCollisionGroups(groups(e)).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(e.person || e.dog || e.type === 'castle' ? 10 : root ? Math.min(1e9, root * 50) : e.m * 170), b), e));
     all.add(e); if (mode === 'free') live.add(e); if (e.person || e.dog || e.T?.mover) people.add(e); e.was = { x: 0, y: 0, z: 0 }; return b;
   }
-  const groups = e => (e.brick ? (radius >= 1.12 ? EDIBLE : SOLID) : e.person || e.dog || e.T?.mover ? (radius >= e.need ? SOFT : HUMAN) : radius >= e.need ? EDIBLE : SOLID); let radius = 0;
+  const groups = e => (e.brick ? (br >= 1.12 ? EDIBLE : SOLID) : e.person || e.dog || e.T?.mover ? (radius >= e.need ? SOFT : HUMAN) : (e.isGate ? br : radius) >= e.need ? EDIBLE : SOLID); let radius = 0, br = 0;
   function remove(e) { if (!e.b) return; for (const c of e.cols) owner.delete(c.handle); world.removeRigidBody(e.b); e.b = null; e.cols = null; live.delete(e); all.delete(e); people.delete(e); }
   // Rooted or led things let go and obey physics from here on.
   function free(e, v, w) { if (!e.b) add(e, 'free'); else if (e.mode2 !== 'free') { e.b.setTranslation({ x: e.x, y: e.y + (e.gy || 0) + 0.02, z: e.z }, false); e.b.setRotation(e.q, false); e.gy = e.gx = e.gz = 0; e.b.setBodyType(T.Dynamic, true); e.mode2 = 'free'; live.add(e); } if (v) e.b.setLinvel(v, true); if (w) e.b.setAngvel(w, true); e.b.wakeUp(); e.dirty = true; }
@@ -76,10 +76,10 @@ export function createBodies({ L, sand, huts, phone }) {
 
   // ---- The ball: moved by the game, pushed back by the world. The biggest things stuck to it stick out and catch on others.
   const bb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().lockRotations().setGravityScale(0).setCanSleep(false).setCcdEnabled(true)), bc = own(world.createCollider(RAPIER.ColliderDesc.ball(0.3).setFriction(0.15).setRestitution(0.25).setCollisionGroups(mask(G.BALL, G.PROP | G.PERSON)), bb), BALL);
-  const lumps = Array.from({ length: 10 }, () => own(world.createCollider(RAPIER.ColliderDesc.ball(0.1).setMass(0).setFriction(0.3).setCollisionGroups(0), bb), BALL)); let br = 0;
-  function step(dt, ball, from, mass, stuck, hit) {
+  const lumps = Array.from({ length: 10 }, () => own(world.createCollider(RAPIER.ColliderDesc.ball(0.1).setMass(0).setFriction(0.3).setCollisionGroups(0), bb), BALL));
+  function step(dt, ball, from, mass, stuck, hit, reach = ball.r) {
     tick++; if (Math.abs(ball.r - br) > br * 0.004) { br = ball.r; bc.setRadius(br * 0.97); } bc.setMass(mass);
-    if (ball.r > radius * 1.01) { radius = ball.r; for (const e of all) for (const c of e.cols) c.setCollisionGroups(groups(e)); }
+    if (Math.abs(reach - radius) > radius * 0.01) { radius = reach; for (const e of all) for (const c of e.cols) c.setCollisionGroups(groups(e)); }
     bb.setTranslation(from, true); bb.setLinvel({ x: (ball.x - from.x) / dt, y: (ball.y - from.y) / dt, z: (ball.z - from.z) / dt }, true);
     let n = 0; for (let i = stuck.length - 1; i >= 0 && n < lumps.length; i--) { const e = stuck[i], out = e.long * e.fit * 0.55; if (e.long * e.fit < br * 0.35) continue; const c = lumps[n++]; c.setRadius(Math.min(out, br * 0.4)); c.setTranslationWrtParent({ x: e.x - ball.x, y: Math.max(e.y - ball.y, -br * 0.4), z: e.z - ball.z }); c.setCollisionGroups(mask(G.LUMP, G.PROP | G.PERSON)); } for (; n < lumps.length; n++) lumps[n].setCollisionGroups(0);
     // Freshly dug sand, a few tiles at a time
