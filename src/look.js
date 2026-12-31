@@ -14,6 +14,9 @@ import normalUrl from './models/normal.webp?inline';
 import actColUrl from './models/actors-color.webp?inline';
 import actMaskUrl from './models/actors-mask.webp?inline';
 import actNorUrl from './models/actors-normal.webp?inline';
+import bigColUrl from './models/big-color.webp?inline';
+import bigNorUrl from './models/big-normal.webp?inline';
+import BIG from './models/big.json';
 import PACK from './models/pack.json';
 const nPack = Object.keys(PACK).length;
 
@@ -26,8 +29,9 @@ function sheet(parts, size, srgb, alpha) { // sheets of square tiles become one 
   c.width = c.height = 1; const t = new THREE.DataArrayTexture(data, size, size, count);
   Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, needsUpdate: true }); return t;
 }
-const [a, b, c, d, e, f, mk] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl, actColUrl, actNorUrl, actMaskUrl].map(image));
+const [a, b, c, d, e, f, mk, g, h] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl, actColUrl, actNorUrl, actMaskUrl, bigColUrl, bigNorUrl].map(image));
 const tSurf = sheet([[a, 5]], 512), tCol = sheet([[c, nPack]], 512, true), tNor = sheet([[d, nPack]], 256);
+const nBig = Object.keys(BIG).length, tBig = sheet([[g, nBig]], 1024, true), tBigN = sheet([[h, nBig]], 512);
 // Characters: one sharp texture each. What may change colour is marked in the spare channels: clothes beside the colour, skin beside the normals.
 export const actCol = sheet([[e, 4]], 1024, true, [mk, 0]), actNor = sheet([[f, 4]], 512, false, [mk, 1]);
 export const sandTex = new THREE.Texture(b); Object.assign(sandTex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
@@ -36,10 +40,11 @@ export const sky = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.
 
 // One material for everything. Vertex attribute "surf": 0 smooth, 1 wood, 2 cloth, 3 thatch, 4 plaster, 5 bark, 6 hair, 10+ a scanned object with its own texture.
 let keyN = 0;
-export function surface({ fixed, rough = 0.5, ...o } = {}) {
+export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint: per-copy [colour to change, how far round the wheel]
   const m = new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0, ...o });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tSurf: { value: tSurf }, tCol: { value: tCol }, tNor: { value: tNor } });
+    Object.assign(sh.uniforms, { tSurf: { value: tSurf }, tCol: { value: tCol }, tNor: { value: tNor }, tBig: { value: tBig }, tBigN: { value: tBigN } });
+    if (repaint) sh.vertexShader = '#define REPAINT\nattribute vec2 paint; varying vec2 vPaint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint=paint;');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       attribute float surf; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <project_vertex>', `#include <project_vertex>
       vSurf=${fixed ? fixed.toFixed(1) : 'surf'}; vPU=uv; vOP=position; vON=normal; mat3 M=mat3(modelViewMatrix);
@@ -48,10 +53,13 @@ export function surface({ fixed, rough = 0.5, ...o } = {}) {
       #endif
       vMx=normalize(M[0]+1e-6); vMy=normalize(M[1]+1e-6); vMz=normalize(M[2]+1e-6);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
+      precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor,tBig,tBigN; ${repaint ? 'varying vec2 vPaint;' : ''} varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5); if(sId>6.5&&sId<7.5){ sId=2.; diffuseColor.rgb=diffuse*vec3(1.,.92,.76)*smoothstep(.05,.75,max(vColor.r,max(vColor.g,vColor.b))); } // 7: the undyed stripe
-      if(sId>9.5){ diffuseColor.rgb*=texture(tCol,vec3(vPU,sId-10.)).rgb*1.12; gN=texture(tNor,vec3(vPU,sId-10.)).rgb; }
+      if(sId>99.5){ vec3 k=texture(tBig,vec3(vPU,sId-100.)).rgb; gN=texture(tBigN,vec3(vPU,sId-100.)).rgb;
+        ${repaint ? 'float q=max(k.r,max(k.g,k.b)),e=q-min(k.r,min(k.g,k.b)),h=e<1e-4?0.:q==k.r?mod((k.g-k.b)/e,6.):q==k.g?(k.b-k.r)/e+2.:(k.r-k.g)/e+4.; h/=6.; float near=abs(fract(h-vPaint.x+.5)-.5); vec3 p=clamp(abs(fract(h+vPaint.y+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); k=mix(k,mix(q,1.,.12*step(.001,vPaint.y))*mix(vec3(1.),p,e/max(q,1e-4)*(vPaint.y>.001?.62:1.)),smoothstep(.085,.05,near));' : ''}
+        diffuseColor.rgb=diffuse*k*mix(vec3(.40,.31,.33),vec3(1.),smoothstep(.08,.92,vColor.g)); }
+      else if(sId>9.5){ diffuseColor.rgb*=texture(tCol,vec3(vPU,sId-10.)).rgb*1.12; gN=texture(tNor,vec3(vPU,sId-10.)).rgb; }
       else if(sId>.5){ vec3 w=pow(abs(vON),vec3(5.)); w/=w.x+w.y+w.z+1e-5; bool hair=sId>5.5; float sc=hair?3.2:sId<1.5?1.1:sId<2.5?2.4:sId<3.5?.9:sId<4.5?.8:1.; vec3 p=vOP*sc; float L=hair?2.:sId-1.;
         vec3 a=texture(tSurf,vec3(p.zy,L)).rgb,b=texture(tSurf,vec3(p.xz,L)).rgb,c=texture(tSurf,vec3(p.xy,L)).rgb; float al=a.r*w.x+b.r*w.y+c.r*w.z;
         diffuseColor.rgb*=mix(1.,al*2.,sId<2.5?.75:.85); a.gb=a.gb*2.-1.; b.gb=b.gb*2.-1.; c.gb=c.gb*2.-1.;

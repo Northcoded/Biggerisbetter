@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { part, build, setSurf, box, cyl, PROPS } from '../props.js';
 import { surface , PHONE } from '../look.js';
 import { createGround } from '../ground.js';
-import { scan } from '../models.js';
+import { scan, hero } from '../models.js';
 
 export function createWorld(scene, L, renderer) {
   scene.fog = new THREE.Fog(0xd5e6e6, 80, 420);
@@ -42,16 +42,10 @@ export function createWorld(scene, L, renderer) {
   setSurf(4); const W0 = L.wall;
   put(bx(260, 0.1, 7), 0xe3d3bd, 0, 0.0, W0 - 5); put(bx(260, 0.16, 0.4), 0xf3eadb, 0, 0.03, W0 - 8.6); put(bx(260, 0.06, 8), 0x6d6a6c, 0, -0.02, W0 - 12.6); put(bx(260, 0.12, 3.4), 0xd9c8b2, 0, 0.0, W0 - 18.3);
   setSurf(0); for (let i = -20; i <= 20; i++) put(bx(2.2, 0.02, 0.18), 0xf4efe2, i * 5, 0.03, W0 - 12.6);
-  const PASTEL = [0xf2b8a6, 0xf6dc9c, 0xa9d6cf, 0xe8c3d6, 0xb9cfe8, 0xf4efe4, 0xc9dcae], ROOF = [0xb5573f, 0x8a5a4a, 0x6f7f8c, 0xc06a4a]; let hx = -78;
-  for (let i = 0; hx < 78; i++) { // a terrace of guest houses
-    const wd = 7 + (i * 5 % 4) * 0.9, fl = 2 + (i * 7 % 3 > 0 ? 1 : 0), h = 3 * fl + 0.6, x = hx + wd / 2, z = W0 - 23.5, f = z + 3.5, col = PASTEL[i * 3 % 7]; hx += wd + (i % 4 === 3 ? 2.4 : 0.12);
-    setSurf(4); put(bx(wd, h, 7), col, x, h / 2, z); setSurf(0); put(bx(wd + 0.1, 0.25, 0.3), 0xfaf5ea, x, h - 0.1, f); put(bx(wd, 0.18, 0.16), 0xfaf5ea, x, 3.2, f);
-    setSurf(1); if (i % 3 === 1) { const R = (wd + 0.4) * 0.578; solid.push(part(new THREE.CylinderGeometry(R, R, 7.4, 3, 1), ROOF[i % 4], x, h + R * 0.3, z, -Math.PI / 2, 0, 0, 1, 1, 0.6)); } else { put(bx(wd + 0.3, 0.16, 4.5), ROOF[i % 4], x, h + 1.1, f - 1.75, 0.58); put(bx(wd + 0.3, 0.16, 4.5), ROOF[i % 4], x, h + 1.1, f - 5.25, -0.58); put(bx(0.9, 1.9, 0.9), 0xb5573f, x + wd * 0.3, h + 1.9, z); }
-    const n = Math.round(wd / 2.3); for (let r = 0; r < fl; r++) for (let c = 0; c < n; c++) { const wxx = x + (c - (n - 1) / 2) * (wd / n), y = 1.55 + r * 3, door = r === 0 && c === i % n; setSurf(0); if (door) { put(bx(1.15, 2.4, 0.16), 0xfaf5ea, wxx, 1.2, f); put(bx(0.9, 2.2, 0.2), [0x2f6f8f, 0xc2453a, 0x2f7a5a][i % 3], wxx, 1.1, f + 0.02); continue; }
-      put(bx(1.35, 1.6, 0.14), 0xfaf5ea, wxx, y + 0.2, f); put(bx(1.1, 1.35, 0.18), 0x4d6f86, wxx, y + 0.2, f); put(bx(0.07, 1.35, 0.22), 0xfaf5ea, wxx, y + 0.2, f); put(bx(1.1, 0.07, 0.22), 0xfaf5ea, wxx, y + 0.2, f); put(bx(1.5, 0.1, 0.34), 0xfaf5ea, wxx, y - 0.62, f + 0.1);
-      if (r && i % 2) for (const s of [-1, 1]) put(bx(0.38, 1.6, 0.1), [0x5f9a8a, 0x7a94b8][i % 4 >> 1], wxx + s * 0.88, y + 0.2, f + 0.05); }
-    if (i % 3 === 0) for (let s = 0; s < 9; s++) { setSurf(2); put(bx(wd / 9, 0.06, 1.7), s % 2 ? 0xfaf5ea : [0xd9483b, 0x2d8fb0, 0x2f9a6a][i % 9 / 3 | 0], x + (s - 4) * wd / 9, 2.95, f + 0.8, 0.32); }
-  }
+  // The street: four characters, repainted so no two neighbours match.
+  { const H = { h_pink: [11.5, 0.965, [0, 0.62, 0.42, 0.12]], h_chippy: [8.4, 0.33, [0, 0.72, 0.5]], h_hotel: [14.5, 0.125, [0, 0.84]], h_blue: [13, 0.58, [0, 0.36, 0.55, 0.78]] }, row = ['h_blue', 'h_pink', 'h_chippy', 'h_pink', 'h_blue', 'h_hotel', 'h_pink', 'h_chippy', 'h_blue', 'h_pink'], at = {}, seen = {}; let x = -76;
+    for (let i = 0; x < 76; i++) { const n = row[i % row.length], [h, wall, looks] = H[n], g = at[n]?.g || hero(n, h, true), w = g.boundingBox.max.x * 2, k = 0.94 + Math.abs(Math.sin(i * 7.3)) * 0.12, l = at[n] ||= { g, list: [], paint: [] }; seen[n] = (seen[n] ?? -1) + 1; l.list.push([x + w * k / 2, 0, W0 - 20 - g.boundingBox.max.z * k, k]); l.paint.push(wall, looks[seen[n] % looks.length]); x += w * k + (i % 5 === 4 ? 1.6 : 0.05); }
+    const mat = surface({ vertexColors: true, repaint: true }); for (const n in at) { const { g, list, paint } = at[n]; g.setAttribute('paint', new THREE.InstancedBufferAttribute(new Float32Array(paint), 2)); const m = new THREE.InstancedMesh(g, mat, list.length), M = new THREE.Matrix4(); list.forEach(([a, b, c, k], i) => m.setMatrixAt(i, M.makeScale(k, k, k).setPosition(a, b, c))); m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); } }
   setSurf(0); for (let i = -7; i <= 7; i++) { if (!i) continue; const x = i * 8.5; put(cyl(0.05, 0.08, 4.4, 8), 0x3d5a58, x, 2.2, W0 - 8); put(cyl(0.16, 0.24, 0.35, 8), 0x3d5a58, x, 0.18, W0 - 8); put(new THREE.SphereGeometry(0.24, 12, 8), 0xfff3d6, x, 4.55, W0 - 8); }
   setSurf(4);
   for (const s of [-1, 1]) {
