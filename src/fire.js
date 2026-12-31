@@ -12,7 +12,10 @@ export function createFire(scene) {
       vec2 wv=vec2(fb(p*1.1+vec2(0.,T*.2)),fb(p*1.1+5.2)); float f=fb(p*1.5+wv*1.7);
       float x=q.x+(wv.x-.5)*1.05*q.y; float body=(1.-smoothstep(.0,.62*(1.-q.y*.72)+.02,abs(x)))*smoothstep(0.,.1,q.y);
       float d=body*1.45-pow(q.y,.8)*1.12+(f-.5)*2.1*(.3+q.y); d=clamp(d,0.,1.); float edge=smoothstep(1.,.86,abs(q.x))*smoothstep(1.,.88,q.y); d*=edge;
-      vec3 c=mix(vec3(.55,.045,.004),vec3(1.5,.34,.02),smoothstep(.05,.38,d)); c=mix(c,vec3(1.75,.68,.05),smoothstep(.42,.8,d)); c=mix(c,vec3(2.,1.25,.28),smoothstep(.86,1.,d)*(1.-u.y)); float a=smoothstep(.02,.36,d)*.93; gl_FragColor=vec4(c*a,a); }`;
+      vec3 c=mix(vec3(.55,.045,.004),vec3(1.5,.34,.02),smoothstep(.05,.38,d)); c=mix(c,vec3(1.75,.68,.05),smoothstep(.42,.8,d)); c=mix(c,vec3(2.,1.25,.28),smoothstep(.86,1.,d)*(1.-u.y)); float a=smoothstep(.02,.36,d)*.93; gl_FragColor=vec4(c*a,a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }`;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t },
     vertexShader: `attribute vec4 at; attribute float sd; uniform float t; varying vec2 u; varying float s; void main(){ u=position.xy+.5; s=sd; vec4 c=viewMatrix*vec4(at.xyz,1.); vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz+vec3(0.,.35,0.));
       c.xyz+=vec3(1.,0.,0.)*position.x*at.w*1.75+up*(u.y-.12)*at.w*2.15; c.z+=at.w*.3; gl_Position=projectionMatrix*c; }`, fragmentShader: 'uniform float t; varying vec2 u; varying float s; ' + real }));

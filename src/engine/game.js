@@ -19,9 +19,9 @@ const $ = id => document.getElementById(id), canvas = $('game');
 let seed = 7; const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const L = level.layout(rng), MAX_BRICKS = 420;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const PHONE = matchMedia('(pointer: coarse)').matches;
-let pixel = Math.min(devicePixelRatio, PHONE ? 1.5 : 1.75); renderer.setPixelRatio(pixel);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: PHONE, powerPreference: 'high-performance' });
+let pixel = Math.min(devicePixelRatio, PHONE ? 2.25 : 1.75); renderer.setPixelRatio(pixel);
 renderer.info.autoReset = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
@@ -205,7 +205,7 @@ dissolve(mat); dissolve(bricks.material);
 let slowmo = 0;
 
 function moveBall(dt) {
-  const i = input.read(), r = ball.r, top = (4.8 + r * 2.7) * (1 + ball.rush * 0.15), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
+  const i = input.read(), r = ball.r, top = (5.4 + r * 3.1) * (1 + ball.rush * 0.15), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   ball.ix=ix; ball.iz=iz;
   const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * (ball.air ? 0.3 : 1));
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
@@ -438,7 +438,7 @@ function placeCam(dt) {
   const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8;
   // A heavy, damped pull-back: it eases in, drifts out over a couple of seconds and eases to a stop.
   for (let n = 0; n < 3; n++) { zoomV += ((hold - zoom) * 3.6 - zoomV * 3.8) * dt / 3; zoom += zoomV * dt / 3; }
-  const D = (menu ? 5.2 : 1.5 + zoom * 9.6 - Math.max(0, zoom - 2.2) * 2.2) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
+  const D = (menu ? 5.2 : 2.4 + zoom * 13 - Math.max(0, zoom - 2.2) * 2.6) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
   look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
   camAt.set(look.x, look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
@@ -454,7 +454,7 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt); dogWatch(dt); moveEnts(dt); ballContacts(dt); chainCollisions();
+    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt); chainCollisions();
     for (const e of ents) if (e.st !== 'stuck' && (e.dirty || e.person || e.dog)) orient(e);
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
@@ -485,8 +485,10 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(
 addEventListener('resize', resize); resize();
 
 // Sustained load changes quality; isolated long frames and hidden tabs do not.
-let last = performance.now();
-const simClock = createClock(), quality = createQualityController(post.level, pixel);
+let last = performance.now(), shadowTurn = false, meter = null;
+// Tap the size readout for a small speed meter.
+$('size').style.pointerEvents = 'auto'; $('size').addEventListener('click', () => { if (meter) { meter.el.remove(); meter = null; return; } const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:14px;top:calc(8px + env(safe-area-inset-top));font:700 13px ui-monospace,monospace;color:#fff;background:#0009;padding:4px 8px;border-radius:6px;z-index:50;pointer-events:none'; document.body.append(el); meter = { el, n: 0, t: 0, c: 0 }; });
+const simClock = createClock(), quality = createQualityController(post.level, pixel, PHONE ? Math.min(pixel, 1.4) : .65);
 const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
 let benchmark = null;
 function startBenchmark() {
@@ -514,7 +516,10 @@ function loop(now) {
   const dt = Math.min(raw, 0.1); slowmo = Math.max(0, slowmo - dt);
   const t0=performance.now();
   simClock.advance(raw, rules.active ? 0.62 : slowmo > 0 ? 0.35 : 1, step);
-  const t1=performance.now();renderer.info.reset();draw(dt);
+  const t1=performance.now();renderer.info.reset();
+  if (PHONE) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shadowTurn = !shadowTurn; } // shadows at half rate
+  draw(dt);
+  if (meter) { meter.n++; meter.t += raw; meter.c += performance.now() - t0; if (meter.t > 0.5) { meter.el.textContent = Math.round(meter.n / meter.t) + ' fps  ' + (meter.c / meter.n).toFixed(1) + ' ms  ' + pixel.toFixed(2) + 'x  q' + post.level + '  ' + Math.round(renderer.info.render.triangles / 1000) + 'k'; meter.n = meter.t = meter.c = 0; } }
   if(benchmark){
     const elapsed=now-benchmark.begin;
     if(elapsed>=3000 && raw>0){benchmark.samples.push({ms:raw*1000,sim:t1-t0,draw:performance.now()-t1,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});benchmark.tiers.add(post.level+' @ '+pixel.toFixed(2));}

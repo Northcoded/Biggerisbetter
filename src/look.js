@@ -89,9 +89,12 @@ function paintedSky() {
   const T = new THREE.CanvasTexture(c); T.mapping = THREE.EquirectangularReflectionMapping; T.colorSpace = THREE.SRGBColorSpace; return T;
 }
 
+export const PHONE = matchMedia('(pointer: coarse)').matches;
 export function createPost(renderer, scene, camera) {
-  const phone = matchMedia('(pointer: coarse)').matches; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.8;
+  const phone = PHONE; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.8;
   scene.environment = sky; scene.background = paintedSky(); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;
+  // Phones draw straight to the screen: their chips smooth edges almost for free that way, and what the effects cost goes into resolution instead.
+  if (phone) { scene.backgroundIntensity = 0.9; let level = 1; return { size() {}, render() { renderer.render(scene, camera); }, set(l) { level = l; }, get level() { return level; } }; }
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })); comp.addPass(new RenderPass(scene, camera));
   const ao = contactShadows(camera); ao.forEach(p => comp.addPass(p));
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.45, 2.2); { const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );', 'gl_FragColor = mix( outputColor, texel, alpha ); if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.); gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.));'); if (!hp.fragmentShader.includes('isnan')) console.warn('bloom guard missing'); } comp.addPass(bloom); comp.addPass(new OutputPass());

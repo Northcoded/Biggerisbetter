@@ -1,11 +1,21 @@
 // Buildings made of individual bricks. Each brick is held up by the ones under it; take those and it falls.
 import * as THREE from 'three';
-import { box } from './props.js';
 import { surface } from './look.js';
 const BW = 0.62, BH = 0.31, BD = 0.31;
 const REST = 0, WAIT = 1, FALL = 2, LOOSE = 3, STUCK = 4, GONE = 5;
 export const BRICK = { need: 1.12, gain: 0.0075, h: BH };
 
+// A brick with cut corners in 44 triangles. Shading rolls over the cuts, so it still reads as rounded.
+function chamfer(x, y, z, c) {
+  const h = [x / 2, y / 2, z / 2], P = [], N = [], S = [-1, 1], at = (s, a) => s.map((v, i) => v * (h[i] - (i === a ? 0 : c))), ax = a => s => [0, 1, 2].map(i => i === a ? s[a] : 0);
+  const tri = (...v) => { const [A, B, C] = v.map(q => q[0]), u = B.map((k, i) => k - A[i]), w = C.map((k, i) => k - A[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; if (n[0] * (A[0] + B[0] + C[0]) + n[1] * (A[1] + B[1] + C[1]) + n[2] * (A[2] + B[2] + C[2]) < 0) v = [v[0], v[2], v[1]]; for (const q of v) { P.push(...q[0]); N.push(...q[1]); } };
+  const pt = (s, a) => [at(s, a), ax(a)(s)], quad = (a, b, d, e) => { tri(a, b, d); tri(a, d, e); };
+  for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, d = (a + 2) % 3, mk = (i, j, k) => { const s = []; s[a] = i; s[b] = j; s[d] = k; return s; };
+    for (const i of S) quad(pt(mk(i, -1, -1), a), pt(mk(i, 1, -1), a), pt(mk(i, 1, 1), a), pt(mk(i, -1, 1), a));
+    for (const i of S) for (const j of S) quad(pt(mk(i, j, -1), a), pt(mk(i, j, -1), b), pt(mk(i, j, 1), b), pt(mk(i, j, 1), a)); }
+  for (const i of S) for (const j of S) for (const k of S) { const s = [i, j, k]; tri(pt(s, 0), pt(s, 1), pt(s, 2)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); return g;
+}
 export function createBricks(scene, huts, L) {
   const list = [], hutsOut = [];
   for (const h of huts) {
@@ -27,7 +37,7 @@ export function createBricks(scene, huts, L) {
     for (const b of H.bricks) if (b.sup && !b.sup.length) b.sup = null; // lintels over the door hold themselves
     H.hw = hw; H.hd = hd + BD / 2; hutsOut.push(H);
   }
-  const mesh = new THREE.InstancedMesh(box(BW * 0.97, BH * 0.95, BD * 0.97), surface({ fixed: 4 }), list.length);
+  const mesh = new THREE.InstancedMesh(chamfer(BW * 0.97, BH * 0.95, BD * 0.97, 0.03), surface({ fixed: 4 }), list.length);
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const put = b => mesh.setMatrixAt(b.i, m.compose(p.set(b.x, b.y, b.z), b.q, one));

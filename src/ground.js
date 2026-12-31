@@ -1,7 +1,7 @@
 // Ground you can dent. A grid of heights, 10 cm apart: things press in, what they push out piles up at the
 // rim, and anything too steep slides. The grid feeds both the picture (as a texture) and the physics.
 import * as THREE from 'three';
-import { sandTex } from './look.js';
+import { sandTex, PHONE } from './look.js';
 const CELL = 0.1, NX = 1024, NZ = 512, TILE = 64, X0 = -NX * CELL / 2, Z0 = -31.6, TX = NX / TILE, TZ = NZ / TILE;
 const REPOSE = 0.062; // steepest step between neighbouring cells: about 32 degrees, like dry sand
 
@@ -46,24 +46,24 @@ export function createGround(scene, renderer, L, time) {
   const col = new THREE.Color(), c1 = new THREE.Color(0xf2d8ae), c2 = new THREE.Color(0xe3c7a0), bed = z => -THREE.MathUtils.clamp((z - L.sea - 1.5) * 0.3, 0, 4);
   const plane = (x0, z0, x1, z1, nx, nz) => { const g = new THREE.PlaneGeometry(1, 1, nx, nz), p = g.attributes.position, C = new Float32Array(p.count * 3), N = g.attributes.normal; for (let i = 0; i < p.count; i++) { const x = x0 + (p.getX(i) + 0.5) * (x1 - x0), z = z0 + (0.5 - p.getY(i)) * (z1 - z0); p.setXYZ(i, x, bed(z), z); N.setXYZ(i, 0, 1, 0); col.lerpColors(c1, c2, 0.5 + 0.5 * Math.sin(x * 0.31 + z * 0.17) * Math.cos(z * 0.4 - x * 0.12)).toArray(C, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g; };
   const tW = { value: null }, X1 = X0 + NX * CELL, Z1 = Z0 + NZ * CELL, mat = material(L, time, tex, waves, info, tW), add = g => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; scene.add(m); };
-  add(plane(X0, Z0, X1, Z1, 400, 200)); add(plane(-160, Z0, X0, 56, 10, 30)); add(plane(X1, Z0, 160, 56, 10, 30)); add(plane(X0, Z1, X1, 56, 40, 14));
+  add(plane(X0, Z0, X1, Z1, PHONE ? 240 : 400, PHONE ? 120 : 200)); add(plane(-160, Z0, X0, 56, 10, 30)); add(plane(X1, Z0, 160, 56, 10, 30)); add(plane(X0, Z1, X1, 56, 40, 14));
 
   // ---- Water. The sea finds its way into anything you dig below its level, runs along it, and soaks away.
   const WC = 0.2, WX = 512, WZ = 58, WZ0 = Z0 + NZ * CELL - WZ * WC, bedH = new Float32Array(WX * WZ), D = new Float32Array(WX * WZ), damp = new Float32Array(WX * WZ), out = new Float32Array(WX * WZ * 4), seaAt = new Float32Array(WX);
-  const wt = new THREE.DataTexture(out, WX, WZ, THREE.RGBAFormat, THREE.FloatType); wt.minFilter = wt.magFilter = THREE.NearestFilter; wt.needsUpdate = true; tW.value = wt; const jo = NZ - WZ * 2; let ft = 0, live = 0;
+  const wt = new THREE.DataTexture(out, WX, WZ, THREE.RGBAFormat, THREE.FloatType); wt.minFilter = wt.magFilter = THREE.NearestFilter; wt.needsUpdate = true; tW.value = wt; const jo = NZ - WZ * 2; let ft = 0, live = 0, flooded = false;
   function flood(dt) {
-    ft += dt; if (ft < 1 / 24) return; const T = Math.min(ft, 0.08); ft = 0; const S = 0.022 + 0.012 * Math.sin(time.value * 0.75); live = 0;
-    for (let i = 0; i < WX; i++) { const x = X0 + (i + 0.5) * WC; seaAt[i] = L.sea + Math.sin(x * 0.3) * 0.5 + Math.sin(x * 0.11 + 1) * 0.8 + Math.sin(time.value * 0.75) * 0.9 + 0.35; }
-    for (let j = 0; j < WZ; j++) { const z = WZ0 + (j + 0.5) * WC, b = bed(z); for (let i = 0; i < WX; i++) { const k = j * WX + i, a = (jo + j * 2) * NX + i * 2, h = bedH[k] = (H[a] + H[a + 1] + H[a + NX] + H[a + NX + 1]) * 0.25 + b;
+    ft += dt; if (ft < (PHONE ? 1 / 15 : 1 / 24)) return; const T = Math.min(ft, 0.1), first = !flooded; flooded = true; const i0 = first ? 0 : Math.max(0, Math.floor((bx - 13 - X0) / WC)), i1 = first ? WX : Math.min(WX, i0 + 130); if (i1 - i0 < 2 || (bz < L.sea - 22 && !first)) return; ft = 0; const S = 0.022 + 0.012 * Math.sin(time.value * 0.75); live = 0;
+    for (let i = i0; i < i1; i++) { const x = X0 + (i + 0.5) * WC; seaAt[i] = L.sea + Math.sin(x * 0.3) * 0.5 + Math.sin(x * 0.11 + 1) * 0.8 + Math.sin(time.value * 0.75) * 0.9 + 0.35; }
+    for (let j = 0; j < WZ; j++) { const z = WZ0 + (j + 0.5) * WC, b = bed(z); for (let i = i0; i < i1; i++) { const k = j * WX + i, a = (jo + j * 2) * NX + i * 2, h = bedH[k] = (H[a] + H[a + 1] + H[a + NX] + H[a + NX + 1]) * 0.25 + b;
       if (z > seaAt[i]) D[k] = Math.max(0, S - h); else if (D[k] > 0) { D[k] = Math.max(0, D[k] - T * (h > -0.02 ? 0.12 : 0.004 + 0.0035 * (L.sea - z))); } } }
-    for (let it = 0; it < 3; it++) for (let j = 0; j < WZ; j++) for (let i = 0; i < WX; i++) { const k = j * WX + i, dk = D[k]; 
-      if (i < WX - 1) { const n = k + 1, dn = D[n]; if (dk > 0.004 || dn > 0.004) { let q = (bedH[k] + D[k] - bedH[n] - dn) * 0.23; q = q > 0 ? Math.min(q, D[k] * 0.24) : Math.max(q, -dn * 0.24); D[k] -= q; D[n] += q; } }
+    for (let it = 0; it < 3; it++) for (let j = 0; j < WZ; j++) for (let i = i0; i < i1; i++) { const k = j * WX + i, dk = D[k]; 
+      if (i < i1 - 1) { const n = k + 1, dn = D[n]; if (dk > 0.004 || dn > 0.004) { let q = (bedH[k] + D[k] - bedH[n] - dn) * 0.23; q = q > 0 ? Math.min(q, D[k] * 0.24) : Math.max(q, -dn * 0.24); D[k] -= q; D[n] += q; } }
       if (j < WZ - 1) { const n = k + WX, dn = D[n]; if (D[k] > 0.004 || dn > 0.004) { let q = (bedH[k] + D[k] - bedH[n] - dn) * 0.23; q = q > 0 ? Math.min(q, D[k] * 0.24) : Math.max(q, -dn * 0.24); D[k] -= q; D[n] += q; } } }
     // For the picture: surface level, depth, dampness left behind. Dry cells beside water borrow its level so the edge meets the bank cleanly.
-    for (let j = 0; j < WZ; j++) for (let i = 0; i < WX; i++) { const k = j * WX + i, wet = D[k] > 0.006; if (wet) live++; damp[k] += ((wet ? 1 : 0) - damp[k]) * Math.min(1, T * (wet ? 5 : 0.12)); let lv = bedH[k] + D[k], on = wet ? 1 : 0;
+    for (let j = 0; j < WZ; j++) for (let i = i0; i < i1; i++) { const k = j * WX + i, wet = D[k] > 0.006; if (wet) live++; damp[k] += ((wet ? 1 : 0) - damp[k]) * Math.min(1, T * (wet ? 5 : 0.12)); let lv = bedH[k] + D[k], on = wet ? 1 : 0;
       if (!wet) { let s = 0, n = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= WX || jj >= WZ) continue; const m = jj * WX + ii; if (D[m] > 0.006) { s += bedH[m] + D[m]; n++; } } if (n) { lv = s / n; on = 1; } else lv = -1; }
       const o = k * 4; out[o] = lv; out[o + 1] = on; out[o + 2] = damp[k]; }
-    wt.needsUpdate = true; pool.visible = live > 0;
+    wt.needsUpdate = true; pool.visible = true;
   }
   const waterAt = (x, z) => { const i = Math.floor((x - X0) / WC), j = Math.floor((z - WZ0) / WC); return i < 0 || j < 0 || i >= WX || j >= WZ ? 0 : D[j * WX + i]; };
   const pg = new THREE.PlaneGeometry(WX * WC, WZ * WC, 1, 1); pg.rotateX(-Math.PI / 2); const pool = new THREE.Mesh(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: time, tW, tH: { value: tex } }, vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
@@ -71,13 +71,18 @@ export function createGround(scene, renderer, L, time) {
       float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       float gH(vec2 p){ return texture2D(tH,(p-vec2(${X0.toFixed(3)},${Z0.toFixed(3)}))/vec2(${(NX * CELL).toFixed(3)},${(NZ * CELL).toFixed(3)})).r-max(0.,p.y-${(L.sea + 1.5).toFixed(1)})*.3; }
       void main(){ vec2 g=(w.xz-O)/${WC}-.5,i=floor(g),f=fract(g); float lv=0.,k=0.; for(int a=0;a<2;a++) for(int b=0;b<2;b++){ vec4 s=texture2D(tW,(i+vec2(a,b)+.5)/N); float q=(a==0?1.-f.x:f.x)*(b==0?1.-f.y:f.y)*step(.5,s.g); lv+=s.r*q; k+=q; } if(k<.02) discard; lv/=k;
-        float d=lv-gH(w.xz); if(d<.002) discard; vec3 V=normalize(cameraPosition-w); vec2 q=w.xz*5.; float e=.12,a0=n(q+t*vec2(.9,-1.3))+n(q*2.1-t*1.1)*.5,ax=n(q+vec2(e,0.)+t*vec2(.9,-1.3))+n((q+vec2(e,0.))*2.1-t*1.1)*.5,az=n(q+vec2(0.,e)+t*vec2(.9,-1.3))+n((q+vec2(0.,e))*2.1-t*1.1)*.5;
+        float gr=gH(w.xz),d=lv-gr; if(d<.002||gr>-.016) discard; vec3 V=normalize(cameraPosition-w); vec2 q=w.xz*5.; float e=.12,a0=n(q+t*vec2(.9,-1.3))+n(q*2.1-t*1.1)*.5,ax=n(q+vec2(e,0.)+t*vec2(.9,-1.3))+n((q+vec2(e,0.))*2.1-t*1.1)*.5,az=n(q+vec2(0.,e)+t*vec2(.9,-1.3))+n((q+vec2(0.,e))*2.1-t*1.1)*.5;
         vec3 Nn=normalize(vec3((a0-ax)*.55,1.,(a0-az)*.55)); float F=.03+.97*pow(1.-max(dot(Nn,V),0.),5.); float sp=pow(max(dot(reflect(-normalize(vec3(-.55,.62,.38)),Nn),V),0.),160.);
-        vec3 c=mix(vec3(.30,.50,.44),vec3(.07,.36,.36),smoothstep(0.,.25,d))+vec3(.55,.70,.92)*F*.9+vec3(1.,.85,.6)*sp*3.; float foam=smoothstep(.028,.004,d)*smoothstep(.35,.6,n(w.xz*9.+t*.4)); c=mix(c,vec3(.93,.95,.95),foam*.45); gl_FragColor=vec4(c,clamp(smoothstep(.0,.02,d)*.45+d*2.2+foam*.5,0.,.9)); }` }));
+        vec3 c=mix(vec3(.30,.50,.44),vec3(.07,.36,.36),smoothstep(0.,.25,d))+vec3(.55,.70,.92)*F*.9+vec3(1.,.85,.6)*sp*3.; float foam=smoothstep(.028,.004,d)*smoothstep(.35,.6,n(w.xz*9.+t*.4)); c=mix(c,vec3(.93,.95,.95),foam*.45); gl_FragColor=vec4(c,clamp(smoothstep(.0,.02,d)*.45+d*2.2+foam*.5,0.,.9));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }` }));
   pool.position.set(X0 + WX * WC / 2, 0.012, WZ0 + WZ * WC / 2); pool.renderOrder = 1; pool.visible = false; scene.add(pool);
 
   let sweep = 0;
-  function update(dt) {
+  let bx = 0, bz = 0;
+  function update(dt, x = 0, z = 0) {
+    bx = x; bz = z;
     for (let i = 0; i < 3; i++) if (waves[i].w > 0) { waves[i].z += dt; if (waves[i].z * info[i].x > info[i].y) waves[i].w = 0; }
     // The tide slowly smooths what it reaches, one strip at a time: a few seconds in the surf, much longer up the beach.
     const w = 32, i0 = sweep * w, jt = Math.floor(cz(L.sea - 4)); sweep = (sweep + 1) % (NX / w); let any = false; for (let j = jt; j < NZ; j++) { const z = Z0 + (j + 0.5) * CELL, k0 = 1 - 0.006 - 0.07 * THREE.MathUtils.smoothstep(z, L.sea - 1.5, L.sea + 3); for (let i = i0; i < i0 + w; i++) { const k = j * NX + i; if (H[k] > 0.002 || H[k] < -0.002) { H[k] *= k0; any = true; } else H[k] = 0; } }

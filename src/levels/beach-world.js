@@ -1,7 +1,7 @@
 // Scenery, light, water, sand trails and particles.
 import * as THREE from 'three';
 import { part, build, setSurf, box, cyl, PROPS } from '../props.js';
-import { surface } from '../look.js';
+import { surface , PHONE } from '../look.js';
 import { createGround } from '../ground.js';
 import { scan } from '../models.js';
 
@@ -28,7 +28,10 @@ export function createWorld(scene, L, renderer) {
       vec3 sun=normalize(vec3(-.55,.62,.38)); float sp=pow(max(dot(reflect(-sun,N),V),0.),220.);
       vec3 shallow=vec3(.10,.44,.41),deep=vec3(.005,.11,.18); vec3 c=mix(shallow,deep,smoothstep(0.,15.,d));
       float lace=fb(q*1.5+vec2(t*.2,0.)); float band=smoothstep(.9,.0,abs(d-.35))+smoothstep(1.1,.0,abs(d-3.4-sin(t*.6+w.x*.2)*.9))*.75+smoothstep(1.,.0,abs(d-8.-sin(t*.5+w.x*.13)*1.2))*.45; float foam=smoothstep(.62,.86,band*.62+lace*.62);
-      c+=vec3(.55,.70,.92)*F*.8+vec3(1.,.78,.5)*sp*5.; c=mix(c,vec3(.92,.94,.95),foam*.92); gl_FragColor=vec4(c,clamp(.42+d*.16+foam,0.,.985)); }` }));
+      c+=vec3(.55,.70,.92)*F*.8+vec3(1.,.78,.5)*sp*5.; c=mix(c,vec3(.92,.94,.95),foam*.92); gl_FragColor=vec4(c,clamp(.42+d*.16+foam,0.,.985));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }` }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, 65); scene.add(sea);
 
   // ---- Sea wall, and the seaside town behind it
@@ -56,7 +59,7 @@ export function createWorld(scene, L, renderer) {
   }
   const sm = new THREE.Mesh(build(solid, false), surface({ vertexColors: true, rough: 0.9, side: THREE.DoubleSide })); sm.castShadow = sm.receiveShadow = true; scene.add(sm); setSurf(0);
   // Scanned boulders pile up into headlands either side.
-  const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
+  const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = !PHONE; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m; };
   const rm = surface({ vertexColors: true }), A = [], B = [], C = [];
   inst(PROPS.palm.geo(), Array.from({ length: 12 }, (_, i) => [(i - 5.5) * 11 + Math.sin(i * 5) * 2, 0, W0 - 6.6, 1 + (i % 3) * 0.12, i * 1.9]).filter(p => Math.abs(p[0]) > L.gap + 2).map(p => [p[0], p[4] > 0 ? 3 * p[3] : 3, p[2], p[3], p[4]]), surface({ vertexColors: true, side: THREE.DoubleSide }));
   inst(scan('covered_car', 4.4), [-34, -21, 16, 29, 44].map((x, i) => [x, 0, W0 - 15.2, 1, Math.PI / 2 + (i % 2) * Math.PI]), rm);
@@ -81,7 +84,10 @@ export function createWorld(scene, L, renderer) {
   const smoke = Array.from({ length: SM }, () => ({ life: 0 })); let si = 0;
   const soft = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: `attribute vec4 at,tint; varying vec2 u; varying vec4 c; varying float s; void main(){ u=position.xy; c=tint; s=float(gl_InstanceID)*1.7; vec4 p=viewMatrix*vec4(at.xyz,1.); float a=s+at.y*.4; p.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*at.w; gl_Position=projectionMatrix*p; }`,
     fragmentShader: `varying vec2 u; varying vec4 c; varying float s; float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      void main(){ vec2 p=u*4.+s*7.; float f=n(p)*.5+n(p*2.2)*.3+n(p*4.7)*.2; float a=smoothstep(.5,.08,length(u)+(f-.5)*.34)*c.a; if(a<.01) discard; gl_FragColor=vec4(c.rgb*(.72+f*.5+u.y*.0),a); }` })); soft.frustumCulled = false; soft.renderOrder = 6; soft.userData.noInk = true; scene.add(soft);
+      void main(){ vec2 p=u*4.+s*7.; float f=n(p)*.5+n(p*2.2)*.3+n(p*4.7)*.2; float a=smoothstep(.5,.08,length(u)+(f-.5)*.34)*c.a; if(a<.01) discard; gl_FragColor=vec4(c.rgb*(.72+f*.5+u.y*.0),a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+ }` })); soft.frustumCulled = false; soft.renderOrder = 6; soft.userData.noInk = true; scene.add(soft);
   function cloud(x, y, z, n, size, spread, colors, rise = 1) {
     while (n-- > 0) { const p = smoke[si], t = Math.random() * 6.28, s = Math.sqrt(Math.random()) * spread; si = (si + 1) % SM; p.x = x + Math.cos(t) * s * 0.4; p.y = y; p.z = z + Math.sin(t) * s * 0.4; p.vx = Math.cos(t) * s * 0.7; p.vz = Math.sin(t) * s * 0.7; p.vy = rise * (0.5 + Math.random() * 0.8); p.s = size * (2.4 + Math.random() * 2.2); p.life = p.max = 1.3 + Math.random() * 1.6; col.set(colors[Math.random() * colors.length | 0]); p.r = col.r; p.g = col.g; p.b = col.b; }
   }
