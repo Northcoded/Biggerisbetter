@@ -70,7 +70,7 @@ for (const type in PROPS) {
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
   all.forEach((p, i) => {
     const s = type === 'roof' ? p.hut.w / 4.4 : fixed ? 1 : 0.88 + rng() * 0.28, tint = new THREE.Color(T.tints[Math.floor(rng() * T.tints.length)]);
-    const e = { T, mesh, i, tint, x: p.x, z: p.z, y: half[1] * s + (p.up || 0), h: half[1] * 2 * s, hy: half[1] * s, half: half.map(h => h * s), long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.hidden ? 'hidden' : p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, tum: 0, label: T.label, need: type === level.gateType ? L.goal : sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot * s, dirty: true, phase: rng() * 9, scene: p.scene, rally: p.rally, hut: p.hutIndex, forTower: p.tower, sea: T.sea, heat: 0, burn: 0, char: 0, fit: 1 };
+    const e = { T, mesh, i, tint, x: p.x, z: p.z, y: half[1] * s + (p.up || 0), h: half[1] * 2 * s, hy: half[1] * s, half: half.map(h => h * s), long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.hidden ? 'hidden' : p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, tum: 0, label: T.label, need: type === level.gateType ? L.goal - 0.06 : sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot * s, dirty: true, phase: rng() * 9, scene: p.scene, rally: p.rally, hut: p.hutIndex, forTower: p.tower, sea: T.sea, heat: 0, burn: 0, char: 0, fit: 1 };
     if (T.sea) e.y = e.hy - 0.12;
     if (p.rally) { e.ox = p.x; e.oz = p.z; }
     if (p.hut) { p.hut.roof = e; e.hutRef = p.hut; }
@@ -78,7 +78,7 @@ for (const type in PROPS) {
     if (p.hangs) { e.towels = []; for (let k = 0; k < p.hangs; k++) e.towels.push({ k, x: p.x - 1.8 + k * 1.2, z: p.z }); }
   });
 }
-const crowd = createPeople(L.people, inst, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
+const crowd = createPeople(L.people, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
 for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 + rng() * 0.2; ents.push({ T, mesh: null, actor: 'dog', look: 0, dog: true, x: p.x, z: p.z, ox: p.x, oz: p.z, y: 0.31 * s, h: 0.62 * s, hy: 0.31 * s, half: [0.15, 0.31, 0.33], long: 0.36 * s, thin: 0.14, s, wx: s, wy: s, yaw: p.yaw, q: new THREE.Quaternion(), st: 'idle', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: T.label, need: sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot, dirty: true, phase: rng() * 9, heat: 0, burn: 0, char: 0, fit: 1, run: 0, tint: new THREE.Color() }); }
 const stuck = [];
 const rules = level.createRules({ L, ents, world, sand, take, release, say, toast, slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });

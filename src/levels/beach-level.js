@@ -55,7 +55,7 @@ function tick(dt) {
       get active() { return topple > 0; },
       get gateDown() { return towerDown; },
       finished: ball => towerDown && ball.z < L.finish,
-      goalText(ball, beaten) { return !towerDown ? ball.r >= L.goal ? L.goalText + '. Now!' : `${L.goalText} at ${(L.goal*2).toFixed(1)} m` : beaten ? 'Roll free' : 'Tower down! Roll into town'; },
+      goalText(ball, beaten) { return !towerDown ? ball.r >= L.goal - 0.06 ? L.goalText + '. Now!' : `${L.goalText} at ${(L.goal*2).toFixed(1)} m` : beaten ? 'Roll free' : 'Tower down! Roll into town'; },
       cinematicLook: [0, 2.8, L.wall - 2.5],
       cinematicCamera: tall => [17*tall, 10, L.wall+4],
     };

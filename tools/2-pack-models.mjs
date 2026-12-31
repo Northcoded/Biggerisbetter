@@ -1,7 +1,7 @@
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier as S, MeshoptDecoder } from 'meshoptimizer'; import sharp from 'sharp'; import fs from 'fs';
 await S.ready; await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), TRIPO = '/home/claude/tripo/';
-const B = { lambis_shell: 420, rubber_duck_toy: 1400, lifebuoy: 700, life_jacket: 700, fishermans_hat: 500, plastic_monobloc_chair_01: 900, CoffeeCart_01: 3200, boombox: 900, garden_gnome: 1500, hamburger_buns: 500, strawberry_chocolate_cake: 1300, trashbag: 800, football: 420, wooden_bucket_01: 700, vintage_suitcase: 900, metal_detector: 900, Megaphone_01: 700, WetFloorSign_01: 300, Television_01: 900, sofa_02: 1200, GothicBed_01: 2600, wooden_barrels_01: 1800, plastic_crate_01: 900, standing_chalkboard_01: 500, ocean_buoy: 1600, treasure_chest: 1700, rubber_boots: 700, concrete_cat_statue: 1300, medical_box: 500, wheelchair_01: 3000, stone_fire_pit: 1100, wooden_picnic_table: 1100, Ukulele_01: 900, covered_car: 2600, korean_public_payphone_01: 1600, painted_wooden_bench: 800, marble_bust_01: 1800, horse_statue_01: 2600, bananas: 420, croissant: 380, namaqualand_boulder_02: 1400, namaqualand_boulder_05: 1400, gull: 2400, crab: 2200 };
+const B = { gull: 2400, crab: 2200 };
 const T = 512, NT = 256, col = [], nrm = [], man = {}, bins = []; let off = 0, layer = 0;
 const push = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), o = off; bins.push(b); off += b.length; const pad = (4 - off % 4) % 4; if (pad) { bins.push(Buffer.alloc(pad)); off += pad; } return o; };
 for (const [name, budget] of Object.entries(B)) {

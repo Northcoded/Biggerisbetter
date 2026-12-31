@@ -1,13 +1,13 @@
-// Unpacks the scanned objects and sculpted body parts into geometries.
+// Unpacks the stored models into geometries.
 import * as THREE from 'three';
 import { bytes } from './look.js';
 import packUrl from './models/pack.bin?inline';
-import peopleUrl from './models/people.bin?inline';
+import toysUrl from './models/toys.bin?inline';
 import PACK from './models/pack.json';
-import PEOPLE from './models/people.json';
+import TOYS from './models/toys.json';
 import bigUrl from './models/big.bin?inline';
 import BIG from './models/big.json';
-const big = bytes(bigUrl).buffer, pack = bytes(packUrl).buffer, ppl = bytes(peopleUrl).buffer;
+const big = bytes(bigUrl).buffer, pack = bytes(packUrl).buffer, toys = bytes(toysUrl).buffer;
 function read(m, buf) {
   const g = new THREE.BufferGeometry(), q = new Uint16Array(buf, m.p, m.n * 3), n8 = new Int8Array(buf, m.nr, m.n * 3), P = new Float32Array(m.n * 3), N = new Float32Array(m.n * 3);
   for (let i = 0; i < m.n * 3; i++) { P[i] = m.min[i % 3] + q[i] / 65535 * (m.max[i % 3] - m.min[i % 3]); N[i] = n8[i] / 127; }
@@ -20,10 +20,10 @@ export function scan(name, size, rx = 0, ry = 0) {
   g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.n * 3).fill(1), 3)); g.setAttribute('surf', fill(m.n, 10 + m.layer));
   if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.computeBoundingBox(); const b = g.boundingBox, s = size / Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); g.scale(s, s, s); g.translate(-(b.min.x + b.max.x) / 2 * s, -b.min.y * s, -(b.min.z + b.max.z) / 2 * s); g.computeBoundingBox(); return g;
 }
-export function sculpt(name, color = 0xffffff, surf = 0, warm = 0) {
-  const m = PEOPLE[name], g = read(m, ppl), c8 = new Uint8Array(ppl, m.c, m.n), C = new Float32Array(m.n * 3), k = new THREE.Color(color);
-  for (let i = 0; i < m.n; i++) { const a = c8[i] / 255; C[i * 3] = k.r * (warm ? 1 - (1 - a) * 0.62 : a); C[i * 3 + 1] = k.g * (warm ? 1 - (1 - a) * 0.95 : a); C[i * 3 + 2] = k.b * (warm ? 1 - (1 - a) * 1.0 : a); }
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('surf', fill(m.n, surf)); return g.toNonIndexed();
+// The toy kit (tools/6-sculpt-toys.mjs): sculpted at real size, crease shading in the colours. Parts that take the copy's own colour are surface 0; the rest are 8.
+export function toy(name, k = 1) {
+  const m = TOYS[name], g = read(m, toys), c8 = new Uint8Array(toys, m.c, m.n * 4), C = new Float32Array(m.n * 3), S = new Float32Array(m.n); for (let i = 0; i < m.n; i++) { for (let j = 0; j < 3; j++) C[i * 3 + j] = (c8[i * 4 + j] / 255) ** 2; S[i] = c8[i * 4 + 3] ? 0 : 8; }
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('surf', new THREE.BufferAttribute(S, 1)); if (k !== 1) g.scale(k, k, k); g.computeBoundingBox(); return g;
 }
 // Buildings and hero props: crease shading rides in the vertex colour. size = longest side, or height with byHeight.
 export function hero(name, size, byHeight) {

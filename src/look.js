@@ -46,7 +46,10 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
     Object.assign(sh.uniforms, { tSurf: { value: tSurf }, tCol: { value: tCol }, tNor: { value: tNor }, tBig: { value: tBig }, tBigN: { value: tBigN } });
     if (repaint) sh.vertexShader = '#define REPAINT\nattribute vec2 paint; varying vec2 vPaint;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint=paint;');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      attribute float surf; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <project_vertex>', `#include <project_vertex>
+      attribute float surf; varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <color_vertex>', `#include <color_vertex>
+      #if defined(USE_COLOR) && defined(USE_INSTANCING_COLOR)
+      if(surf>7.5&&surf<8.5) vColor.rgb=color.rgb*max(instanceColor.r,max(instanceColor.g,instanceColor.b)); // 8: keeps its own colour, but still darkens
+      #endif`).replace('#include <project_vertex>', `#include <project_vertex>
       vSurf=${fixed ? fixed.toFixed(1) : 'surf'}; vPU=uv; vOP=position; vON=normal; mat3 M=mat3(modelViewMatrix);
       #ifdef USE_INSTANCING
       M=M*mat3(instanceMatrix);
@@ -55,7 +58,7 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       precision highp sampler2DArray; uniform sampler2DArray tSurf,tCol,tNor,tBig,tBigN; ${repaint ? 'varying vec2 vPaint;' : ''} varying float vSurf; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz; vec3 gBump,gN; float sId;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5); if(sId>6.5&&sId<7.5){ sId=2.; diffuseColor.rgb=diffuse*vec3(1.,.92,.76)*smoothstep(.05,.75,max(vColor.r,max(vColor.g,vColor.b))); } // 7: the undyed stripe
+      gBump=vec3(0.); gN=vec3(.5,.5,.6); sId=floor(vSurf+.5); if(sId>7.5&&sId<9.) sId=0.; if(sId>6.5&&sId<7.5){ sId=2.; diffuseColor.rgb=diffuse*vec3(1.,.92,.76)*smoothstep(.05,.75,max(vColor.r,max(vColor.g,vColor.b))); } // 7: the undyed stripe
       if(sId>99.5){ vec3 k=texture(tBig,vec3(vPU,sId-100.)).rgb; gN=texture(tBigN,vec3(vPU,sId-100.)).rgb;
         ${repaint ? 'float q=max(k.r,max(k.g,k.b)),e=q-min(k.r,min(k.g,k.b)),h=e<1e-4?0.:q==k.r?mod((k.g-k.b)/e,6.):q==k.g?(k.b-k.r)/e+2.:(k.r-k.g)/e+4.; h/=6.; float near=abs(fract(h-vPaint.x+.5)-.5); vec3 p=clamp(abs(fract(h+vPaint.y+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); k=mix(k,mix(q,1.,.12*step(.001,vPaint.y))*mix(vec3(1.),p,e/max(q,1e-4)*(vPaint.y>.001?.62:1.)),smoothstep(.085,.05,near));' : ''}
         diffuseColor.rgb=diffuse*k*mix(vec3(.40,.31,.33),vec3(1.),smoothstep(.08,.92,vColor.g)); }

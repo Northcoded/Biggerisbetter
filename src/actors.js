@@ -2,16 +2,25 @@
 // the flailing, sitting, swimming and general despair are worked out here, bone by bone.
 import * as THREE from 'three';
 import { bytes, surface, actCol, actNor } from './look.js';
+import { toy, scan } from './models.js';
 import binUrl from './models/actors.bin?inline';
 import CAST from './models/actors.json';
 const MAN = CAST.who;
+// Looks beyond the everyday ones, for costumes: [hue shift, brightness, skin, how much colour is left].
+const DYES = { white: [0, 1.5, 0, 0.05], black: [0, 0.42, 0, 0.12], burnt: [0, 1, [1.12, 0.6, 0.52], 1] }, LOOKS = 8;
+// Things to wear, modelled around the wearer's own head or chest. Generic hats say where they sit on each build: [height, forward, size].
+const WEAR = {
+  veil: { bone: 'Head' }, top: { bone: 'Head' }, bow: { bone: 'Spine02' }, specs: { bone: 'Head' }, book: { bone: 'Spine02' }, mirror: { bone: 'Head' }, steth: { bone: 'Spine02' }, guard: { bone: 'Head' }, whistle: { bone: 'Spine02' }, bucket: { bone: 'Head' }, snork: { bone: 'Head' },
+  straw: { bone: 'Head', fit: { man: [1.4, -0.05, 1.05], woman: [1.33, -0.01, 1.2], lanky: [1.8, 0, 0.92] } },
+  crab: { bone: 'Head', geo: () => scan('crab', 0.3, 0.5, -Math.PI / 2).translate(0, 1.44, 0.27) },
+};
 const buf = bytes(binUrl).buffer, S = Math.sin, WIDE = 33 * 3;
 
 const skinHead = `attribute vec4 bon, wts; uniform highp sampler2D tBones; mat4 bones(){ int row=gl_InstanceID; vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.);
   for(int i=0;i<4;i++){ float w=wts[i]; if(w<=0.) continue; int x=int(bon[i]+.5)*3; a+=w*texelFetch(tBones,ivec2(x,row),0); b+=w*texelFetch(tBones,ivec2(x+1,row),0); c+=w*texelFetch(tBones,ivec2(x+2,row),0); } return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }`;
 // Recolours clothes and skin per person from the one sharp texture, and shades creases with darkness stored in the model.
-const paint = `uniform sampler2DArray tAC,tAN; uniform float uLayer; uniform vec2 uCloth[4]; uniform vec3 uSkin[4]; varying float vAO;
-  vec3 dye(vec3 c,vec2 k){ float q=max(c.r,max(c.g,c.b)),d=q-min(c.r,min(c.g,c.b)),h=d<1e-4?0.:q==c.r?mod((c.g-c.b)/d,6.):q==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.; h=mod(h/6.+k.x,1.); vec3 p=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); return q*k.y*mix(vec3(1.),p,d/max(q,1e-4)); }`;
+const paint = `uniform sampler2DArray tAC,tAN; uniform float uLayer; uniform vec3 uCloth[8],uSkin[8]; varying float vAO;
+  vec3 dye(vec3 c,vec3 k){ float q=max(c.r,max(c.g,c.b)),d=q-min(c.r,min(c.g,c.b)),h=d<1e-4?0.:q==c.r?mod((c.g-c.b)/d,6.):q==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.; h=mod(h/6.+k.x,1.); vec3 p=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); return q*k.y*mix(vec3(1.),p,min(1.,d/max(q,1e-4)*k.z)); }`;
 const lin = v => Math.pow(v, 2.2);
 function skinned(m, tex, lit, info) {
   const base = m.onBeforeCompile; m.customProgramCacheKey = () => 'actor' + lit;
@@ -19,8 +28,8 @@ function skinned(m, tex, lit, info) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + skinHead + (lit ? '\nattribute float look,ao; varying float vAO;' : '')).replace('void main() {', 'void main() {\n mat4 B=bones();' + (lit ? ' vAO=ao;' : ''))
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal=mat3(B)*objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed=(B*vec4(transformed,1.)).xyz;').replace('vSurf=surf;', 'vSurf=look;');
     if (!lit) return;
-    const sk = CAST.skins[info.name] || CAST.skins.other, pad = f => Array.from({ length: 4 }, (_, i) => f(info.hue[i] || info.hue[0]));
-    Object.assign(sh.uniforms, { tAC: { value: actCol }, tAN: { value: actNor }, uLayer: { value: info.layer }, uCloth: { value: pad(h => new THREE.Vector2(h[0] / 360, lin(h[1]))) }, uSkin: { value: pad(h => new THREE.Vector3(...sk[h[2]].map(lin))) } });
+    const sk = CAST.skins[info.name] || CAST.skins.other, pad = f => Array.from({ length: LOOKS }, (_, i) => f(info.hue[i] || info.hue[0]));
+    Object.assign(sh.uniforms, { tAC: { value: actCol }, tAN: { value: actNor }, uLayer: { value: info.layer }, uCloth: { value: pad(h => new THREE.Vector3(h[0] / 360, lin(h[1]), h[3] ?? 1)) }, uSkin: { value: pad(h => new THREE.Vector3(...(h[2].length ? h[2] : sk[h[2]]).map(lin))) } });
     sh.fragmentShader = sh.fragmentShader.replace('vec3 gBump,gN; float sId;', 'vec3 gBump,gN; float sId;\n' + paint)
       .replace('diffuseColor.rgb*=texture(tCol,vec3(vPU,sId-10.)).rgb*1.12; gN=texture(tNor,vec3(vPU,sId-10.)).rgb;', 'vec4 ac=texture(tAC,vec3(vPU,uLayer)),an=texture(tAN,vec3(vPU,uLayer)); int li=int(sId-9.5); vec3 k=ac.rgb; if(li>0) k=mix(k*mix(vec3(1.),uSkin[li],an.a),dye(ac.rgb,uCloth[li]),ac.a); diffuseColor.rgb*=k; gN=an.rgb;')
       // Creases lose sky light first and a little of everything else; warm, never black. A thin rim of sky light lifts the outline off the sand.
@@ -37,7 +46,7 @@ function load(name, count, scene, far) { // far: the same character with a sixth
   g.setAttribute('bon', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.b, m.n * 4)), 4)); g.setAttribute('wts', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.w, m.n * 4), v => v / 255), 4)); g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(m.n), 1));
   g.setAttribute('ao', new THREE.BufferAttribute(new Uint8Array(buf, m.ao, m.n), 1, true)); g.setIndex(new THREE.BufferAttribute(far ? new Uint16Array(buf, m.lx, m.li) : new Uint16Array(buf, m.ix, m.i), 1)); const look = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); g.setAttribute('look', look);
   const data = new Float32Array(WIDE * count * 4), tex = new THREE.DataTexture(data, WIDE, count, THREE.RGBAFormat, THREE.FloatType);
-  const mesh = new THREE.InstancedMesh(g, skinned(surface({ side: THREE.DoubleSide }), tex, 1, { name, layer: m.layer, hue: m.hue }), count); mesh.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), tex, 0);
+  const mesh = new THREE.InstancedMesh(g, skinned(surface({ side: THREE.DoubleSide }), tex, 1, { name, layer: m.layer, hue: [...m.hue, ...Object.values(DYES)] }), count); mesh.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), tex, 0);
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.n = 0; scene.add(mesh);
   const clips = {}; for (const k in m.clips) { const c = m.clips[k]; clips[k] = { ...c, q: new Int16Array(buf, c.q, c.nf * m.par.length * 4), t: new Float32Array(buf, c.t, c.nf * 3) }; }
   const id = Object.fromEntries(m.bones.map((b, i) => [b, i])), piv = m.piv.map(p => new THREE.Vector3(...p));
@@ -49,7 +58,9 @@ function load(name, count, scene, far) { // far: the same character with a sixth
 
 export function createActors(scene, counts) {
   const A = {}; for (const k in counts) if (counts[k]) { A[k] = load(k, counts[k], scene); A[k + '_far'] = load(k, counts[k], scene, true); }
-  const eu = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4();
+  const wear = {}, people = Object.entries(counts).reduce((s, [k, n]) => s + (k === 'dog' ? 0 : n), 0), cloth = surface({ vertexColors: true, side: THREE.DoubleSide });
+  for (const k in WEAR) { const m = wear[k] = new THREE.InstancedMesh(WEAR[k].geo?.() || toy('w_' + k), cloth, people); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.n = 0; scene.add(m); }
+  const eu = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4(), H = new THREE.Matrix4();
   function clip(a, name, t) { // sample a recorded move into tq, returns the height bob
     const c = a.clips[name], n = a.tq.length, f = ((t / c.dur) % 1 + 1) % 1 * c.nf, i = Math.floor(f) % c.nf, j = (i + 1) % c.nf, w = f - Math.floor(f), Q = c.q;
     for (let b = 0; b < n; b++) { let x = (i * n + b) * 4, y = (j * n + b) * 4; a.tq[b].set(Q[x] / 32767, Q[x + 1] / 32767, Q[x + 2] / 32767, Q[x + 3] / 32767).slerp(q.set(Q[y] / 32767, Q[y + 1] / 32767, Q[y + 2] / 32767, Q[y + 3] / 32767), w); }
@@ -98,7 +109,7 @@ export function createActors(scene, counts) {
     return Math.abs(S(g)) * A * 0.05 * (1 + run);
   }
   return {
-    A, begin() { for (const k in A) A[k].mesh.n = 0; },
+    A, begin() { for (const k in A) A[k].mesh.n = 0; for (const k in wear) wear[k].n = 0; },
     write(e, t, size = 1) { // size: how much of the screen's height this one fills
       e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.was = t;
       if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
@@ -110,8 +121,10 @@ export function createActors(scene, counts) {
       }
       const hop = e.st === 'idle' && e.pose === 'volley' ? Math.abs(S(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? S(t * 2 + e.phase) * 0.08 : 0, f = e.st === 'stuck' ? e.fit : 1;
       M.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(f)); M.multiply(T.makeTranslation(0, -a.m.h / 2, 0)); a.mesh.setMatrixAt(row, M); a.look.array[row] = 10 + e.look; a.mesh.n++;
+      if (e.wear) for (const k of e.wear) { const w = WEAR[k], b = a.id[w.bone], c = a.piv[b], f = w.fit?.[e.actor], g = f ? f[2] : 1; // follow the bone it sits on
+        H.compose(a.wp[b], a.wq[b], s.set(1, 1, 1)).multiply(T.makeScale(g, g, g).setPosition(-c.x, (f ? f[0] : 0) - c.y, (f ? f[1] : 0) - c.z)).premultiply(M); wear[k].setMatrixAt(wear[k].n++, H); }
     },
-    flush() { for (const k in A) { const { mesh, tex, look } = A[k]; mesh.count = mesh.n; mesh.visible = mesh.n > 0; if (mesh.n) { mesh.instanceMatrix.needsUpdate = look.needsUpdate = tex.needsUpdate = true; } } },
-    size: k => MAN[k].h, looks: k => MAN[k].hue.length,
+    flush() { for (const k in wear) { const m = wear[k]; m.count = m.n; m.visible = m.n > 0; if (m.n) m.instanceMatrix.needsUpdate = true; } for (const k in A) { const { mesh, tex, look } = A[k]; mesh.count = mesh.n; mesh.visible = mesh.n > 0; if (mesh.n) { mesh.instanceMatrix.needsUpdate = look.needsUpdate = tex.needsUpdate = true; } } },
+    size: k => MAN[k].h, looks: k => MAN[k].hue.length, dyed: (k, dye) => MAN[k].hue.length + Object.keys(DYES).indexOf(dye),
   };
 }

@@ -1,9 +1,9 @@
 // Scenery, light, water, sand trails and particles.
 import * as THREE from 'three';
-import { part, build, setSurf, box, cyl, PROPS } from '../props.js';
+import { part, build, setSurf, box, cyl } from '../props.js';
 import { surface , PHONE } from '../look.js';
 import { createGround } from '../ground.js';
-import { scan, hero } from '../models.js';
+import { toy, hero } from '../models.js';
 
 export function createWorld(scene, L, renderer) {
   scene.fog = new THREE.Fog(0xd5e6e6, 80, 420);
@@ -52,13 +52,13 @@ export function createWorld(scene, L, renderer) {
     solid.push(part(box(wx, 2.4, 1.6), 0xe6d2b8, s * (L.gap + wx / 2), 1.2, L.wall - 0.8), part(box(wx + 0.2, 0.28, 2.1), 0xf6ead6, s * (L.gap + wx / 2), 2.52, L.wall - 0.8), part(box(1.7, 4.1, 1.7), 0xe6d2b8, s * (L.gap + 0.85), 2.05, L.wall - 0.8), part(box(2.05, 0.26, 2.05), 0xf6ead6, s * (L.gap + 0.85), 4.2, L.wall - 0.8), part(new THREE.SphereGeometry(0.72, 24, 16), 0xf6ead6, s * (L.gap + 0.85), 4.95, L.wall - 0.8));
   }
   const sm = new THREE.Mesh(build(solid, false), surface({ vertexColors: true, rough: 0.9, side: THREE.DoubleSide })); sm.castShadow = sm.receiveShadow = true; scene.add(sm); setSurf(0);
-  // Scanned boulders pile up into headlands either side.
+  // Boulders pile up into headlands either side.
   const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = !PHONE; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m; };
   const rm = surface({ vertexColors: true }), A = [], B = [], C = [];
-  inst(PROPS.palm.geo(), Array.from({ length: 12 }, (_, i) => [(i - 5.5) * 11 + Math.sin(i * 5) * 2, 0, W0 - 6.6, 1 + (i % 3) * 0.12, i * 1.9]).filter(p => Math.abs(p[0]) > L.gap + 2).map(p => [p[0], p[4] > 0 ? 3 * p[3] : 3, p[2], p[3], p[4]]), surface({ vertexColors: true, side: THREE.DoubleSide }));
-  inst(scan('covered_car', 4.4), [-34, -21, 16, 29, 44].map((x, i) => [x, 0, W0 - 15.2, 1, Math.PI / 2 + (i % 2) * Math.PI]), rm);
+  inst(build([toy('palm_far')]), Array.from({ length: 12 }, (_, i) => [(i - 5.5) * 11 + Math.sin(i * 5) * 2, 0, W0 - 6.6, 1 + (i % 3) * 0.12, i * 1.9]).filter(p => Math.abs(p[0]) > L.gap + 2).map(p => [p[0], p[4] > 0 ? 3 * p[3] : 3, p[2], p[3], p[4]]), surface({ vertexColors: true, side: THREE.DoubleSide }));
+  { const cars = inst(toy('car_far'), [-34, -21, 16, 29, 44].map((x, i) => [x, 0, W0 - 15.2, 1, Math.PI / 2 + (i % 2) * Math.PI]), rm); for (let i = 0; i < 5; i++) cars.setColorAt(i, new THREE.Color([0x4aa8b8, 0xf2705a, 0xffc02e, 0xa6dcc2, 0xf58fb0][i])); }
   for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const z = L.wall + 1 + i * 3.7, k = 1 + (i * 7 % 5) * 0.16; A.push([s * (L.half + 3.4 + (i % 3) * 1.1), -0.6, z, 1.25 * k, i * 1.9, 0, 2.1 * k]); B.push([s * (L.half + 7.5), 0.8, z + 1.6, 1.7 * k, i * 2.7, 0, 3.2 * k]); if (i % 2) C.push([s * (L.half + 1.2 + (i % 3) * 0.4), -0.15, z + 0.7, 0.42 + (i % 4) * 0.1, i * 3.1]); }
-  inst(scan('namaqualand_boulder_02', 6.5), A, rm); inst(scan('namaqualand_boulder_05', 6), B, rm); inst(scan('namaqualand_boulder_05', 4), C, rm);
+  inst(toy('rock_far', 3.4), A, rm); inst(toy('rock2_far', 2.4), B, rm); inst(toy('rock', 2.1), C, rm);
   // Dune grass along the edges
   { const pos = [], nor = [], col = [], k = new THREE.Color(); for (let b = 0; b < 26; b++) { const a = b * 2.4, r0 = 0.05 + (b % 5) * 0.035, h = 0.45 + (b * 7 % 9) * 0.06, lean = 0.12 + (b % 4) * 0.1, w = 0.013, cx = Math.cos(a), sz = Math.sin(a), at = t => [cx * (r0 + lean * t * t * 1.5), h * t - 0.12 * t * t * lean * 3, sz * (r0 + lean * t * t * 1.5)]; for (let s = 0; s < 4; s++) { const p0 = at(s / 4), p1 = at((s + 1) / 4), w0 = w * (1 - s / 4), w1 = w * (1 - (s + 1) / 4), q = (p, w) => [p[0] - sz * w, p[1], p[2] + cx * w]; for (const v of [q(p0, w0), q(p0, -w0), q(p1, w1), q(p1, w1), q(p0, -w0), q(p1, -w1)]) { pos.push(...v); nor.push(cx * 0.4, 0.9, sz * 0.4); k.set(b % 3 ? 0x8f9a4e : 0xc9b56a).multiplyScalar(0.45 + 0.55 * v[1] / h).toArray(col, col.length); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const list = []; for (let i = 0; i < 210; i++) { const h1 = Math.abs(Math.sin(i * 12.9)), h2 = Math.abs(Math.sin(i * 78.2)), side = i % 3; if (side === 0) { const x = (h1 * 2 - 1) * L.half; if (Math.abs(x) < L.gap + 1.5) continue; list.push([x, 0, L.wall + 0.5 + h2 * h2 * 3, 1 + h1 * 0.9, i]); } else list.push([(side === 1 ? -1 : 1) * (L.half + 0.6 - h1 * h1 * 3), 0, L.wall + h2 * (L.sea - L.wall - 5), 0.9 + h1 * 0.9, i]); }
