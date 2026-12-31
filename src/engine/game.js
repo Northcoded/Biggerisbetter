@@ -12,7 +12,7 @@ import { createClock } from './clock.js';
 import { SpatialGrid } from './spatial.js';
 import { addLoad, ballMass, driveResponse, loadOffset, starterAssist, pickupRange, growthMultiplier } from './physics.js';
 import { createBodies, hasBody, ROOTS } from './bodies.js';
-import { createShow, createFace, CHAOS } from './show.js';
+import { createShow, CHAOS } from './show.js';
 import { createPowers, mouthful, POWERS } from './powers.js';
 import { FEVER_TIME, feverAt, digest, chainWindow, chainWorth, nearlyBig } from './rewards.js';
 import { createVinyl, vinyl } from '../vinyl.js';
@@ -138,7 +138,7 @@ function tickRockets(dt) {
 }
 
 // ---------- Speech bubbles
-const says = Array.from({ length: 4 }, () => { const el = document.createElement('div'); el.className = 'say'; document.body.append(el); return { el, t: 0, e: null }; });
+const says = Array.from({ length: 2 }, () => { const el = document.createElement('div'); el.className = 'say'; document.body.append(el); return { el, t: 0, e: null }; });
 const MUFFLED = ['mmmph!', 'mmf mmf', 'hrrmmgh', 'mpphhh!', 'mmrrf?', 'hmmnnngh'];
 const pick = a => a[Math.random() * a.length | 0];
 function say(e, text, t = 1.3) { const s = says.find(s => s.t <= 0), on = e.st === 'stuck' || e.st === 'burp'; if (!s || says.some(o => o.t > 0 && (o.e === e || (on && o.on)))) return; s.e = e; s.t = s.max = t; s.on = on; s.el.textContent = text; s.w = s.el.offsetWidth; }
@@ -167,18 +167,18 @@ function banner(text) { const s = $('stage'); s.textContent = text; s.classList.
 // ---------- Power-ups
 const powers = createPowers({ scene, L, free: (x, z) => !bricks.huts.some(H => Math.abs(x - H.x) < H.w / 2 + 2 && Math.abs(z - H.z) < H.d / 2 + 2) && !grid.query(x, z, 1 + ball.r, nearList).some(e => e.need > 0.3 && e.st !== 'stuck' && Math.hypot(e.x - x, e.z - z) < e.foot + 0.9 + ball.r),
   onGet(k, p) {
-    sfx.power(); banner(p.name); toast(p.line); toastT = 2.4; tally['Power-ups'] = (tally['Power-ups'] || 0) + 1; ball.pulseV += 3; world.burst(ball.x, ball.y + ball.r, ball.z, 0.03 + ball.r * 0.018, 3 + ball.r * 2, p.color);
+    sfx.power(); banner(p.name); toastT = 2.4; tally['Power-ups'] = (tally['Power-ups'] || 0) + 1; ball.pulseV += 3; world.burst(ball.x, ball.y + ball.r, ball.z, 0.03 + ball.r * 0.018, 3 + ball.r * 2, p.color);
     if (k === 'rocket') { ball.vy = Math.sqrt(2 * 16 * (3.4 + ball.r * 2.6)); ball.air = true; ball.meteor = true; ball.squash = -0.25; sfx.rocket(); world.cloud(ball.x, 0.3, ball.z, 10, 0.25 + ball.r * 0.3, 2 + ball.r * 2, [0xffffff, 0xffe9b8], 0.8); if (rules.onGround(ball)) blast(ball.x, ball.z, ball.r * 3 + 2, 3); }
   },
   onEnd() { sfx.cool(); },
   burp(n) { const r = ball.r; sfx.burp(n); ball.pulseV += 3.5; shake = Math.max(shake, 0.25); say({ x: ball.x, y: ball.y + r * 0.6, z: ball.z, st: 'burp' }, ['BURP', 'Buuurp', 'Pardon', 'BRAAAP'][n - 1], 0.9); world.cloud(ball.x, r, ball.z, 12, 0.22 + r * 0.25, 3 + r * 3, [0xc9e88a, 0xe4f5b5], 0.5); if (rules.onGround(ball)) sand.ripple(ball.x, ball.z, Math.min(0.9, 0.12 + r * 0.2), 9 + r * 3, r * 6 + 3); blast(ball.x, ball.z, r * 5 + 3, 4.6 + r * 0.6, 0.75); },
 });
 // ---------- Surprises
-const face = createFace(scene), faceAt = new THREE.Vector3(), swirlList = [];
+const swirlList = [];
 const show = createShow({ scene, world, sand, L, ball, camera, blast, knock, release, sfx, shake: v => { shake = Math.max(shake, v); }, ducks: ents.filter(e => e.type === 'ducky'),
   alarm() { let n = 0; for (const e of grid.query(ball.x, ball.z, 14 + ball.r * 6, swirlList)) if (e.person && /idle|lie/.test(e.st) && n < 2) { n++; say(e, pick(TIDE), 2.2); } },
   swirl(x, z, R, power, top, dt) { for (const e of grid.query(x, z, R, swirlList)) { if (!e.b || e.isGate || e.st === 'stuck') continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / (R + 0.5)); if (k <= 0) continue; if (e.mode2 !== 'free') { const root = ROOTS[e.type]; if (root === Infinity || (root && root > power * k * 0.6)) { e.wob = 1; e.wt = 0; e.dirty = true; continue; } if (k > 0.25) knock(e, -dz / d * 3, 3, dx / d * 3, 2); continue; } const f = 1 / Math.max(1, Math.sqrt(e.m)), a = power * dt * f * (0.5 + k); bodies.shove(e, (-dz / d * 1.5 - dx / d * 0.9) * a, (e.y < top ? 2.1 : 0.4) * a, (dx / d * 1.5 - dz / d * 0.9) * a, 0.6); } },
-  onChaos(on) { document.body.classList.toggle('chaos', on); banner(on ? 'Chaos minute!' : 'And breathe'); if (!on) { sfx.fanfare(); for (let i = 0; i < 4; i++) world.burst(ball.x + (i - 1.5) * (2 + ball.r), 3 + ball.r * 2, ball.z - 2, 0.05 + ball.r * 0.02, 5 + ball.r * 2, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5][i]); } } });
+  onChaos(on) { document.body.classList.toggle('chaos', on); banner(on ? 'Chaos!' : 'Phew'); if (!on) { sfx.fanfare(); for (let i = 0; i < 4; i++) world.burst(ball.x + (i - 1.5) * (2 + ball.r), 3 + ball.r * 2, ball.z - 2, 0.05 + ball.r * 0.02, 5 + ball.r * 2, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5][i]); } } });
 const TIDE = ['Is it meant to do that?', 'Every single year.', 'My sandwiches!', 'I left my phone down there.', 'It’s only a paddle.', 'Save the crisps!'], AFLOAT = ['Mmm. Lovely.', 'Zzz', 'Five more minutes.', 'Best holiday yet.'];
 // ---------- What the water does to everyone it reaches
 let tideT = 0; const tideOut = [];
@@ -192,7 +192,7 @@ function tide(dt) {
       if (e.st === 'buried') { if (d > 0.05 && Math.random() < 0.04) say(e, 'Glub.', 1.2); continue; }
       if (e.st === 'lie' || e.afloat) { if (e.afloat === undefined) { e.afloat = Math.random() < 0.65 ? 1 : 0; if (e.afloat) { if (Math.random() < 0.4) say(e, pick(AFLOAT), 2.4); } else { e.st = 'flee'; e.pose = null; e.y = e.hy; if (!e.b) bodies.add(e, 'led'); sfx.eek(e.pitch / 300); } } continue; }
       if (d > 0.24 && sp > 1.1 && e.st !== 'tumble' && Math.random() < 0.35) { knock(e, f.x * 1.1, 1.4 + sp * 0.3, f.z * 1.1, 1.6); continue; }
-      if (d > 0.09 && e.st === 'idle' && e.hut === undefined) { e.st = 'flee'; e.pose = null; e.y = e.hy; e.wob = 1; e.wt = 0; if (!e.b) bodies.add(e, 'led'); if (Math.random() < 0.5) sfx.eek(e.pitch / 300); if (Math.random() < 0.12) say(e, pick(TIDE), 1.8); }
+      if (d > 0.09 && sp > 0.35 && e.st === 'idle' && e.hut === undefined) { e.st = 'flee'; e.pose = null; e.y = e.hy; e.wob = 1; e.wt = 0; if (!e.b) bodies.add(e, 'led'); if (Math.random() < 0.5) sfx.eek(e.pitch / 300); if (Math.random() < 0.12) say(e, pick(TIDE), 1.8); }
       continue;
     }
     const root = ROOTS[e.type]; if (e.b && e.mode2 === 'rooted') { if (d > 0.1) { e.wob = Math.max(e.wob, 0.35); e.dirty = true; } if (root < 1.5 && d > 0.16 && sp > 1 && Math.random() < 0.12 * sp / root * 0.3) knock(e, f.x, 0.8, f.z, 0.8); }
@@ -313,7 +313,7 @@ function take(e) {
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
   if (e.T === PROPS.towel) clothOn(e);
-  face.bite(0.5 + Math.min(1, e.long / ball.r)); if (/duck/.test(e.type || '')) sfx.squeak(0.8 + Math.random() * 0.6); else if (e.dog) sfx.bark(); else if (e.T?.mover === 'gull') sfx.squawk(); else if (e.type === 'boots' || e.type === 'loo') sfx.fart();
+  if (/duck/.test(e.type || '')) sfx.squeak(0.8 + Math.random() * 0.6); else if (e.dog) sfx.bark(); else if (e.T?.mover === 'gull') sfx.squawk(); else if (e.type === 'boots' || e.type === 'loo') sfx.fart();
   if (e.towels) for (const t of e.towels) if (t.st === 'hang') take(t);
   if (e.eternal) toast('Now it’s on fire'); else if (ballHot && e.T?.mat && Math.random() < 0.3) ignite(e);
   if (e.T?.boom) ignite(e);
@@ -366,7 +366,7 @@ function moveBall(dt) {
 function sinkIn(dt) {
   const r = ball.r, sp = Math.hypot(ball.vx, ball.vz), dry = rules.onGround(ball, 2.4, 0.3); ball.punch = Math.max(0, ball.punch - dt * r * 1.5);
   if (!dry) { ball.gnd += -ball.gnd * Math.min(1, dt * 6); return; }
-  const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.02) { const f = sand.water.flow(ball.x, ball.z), k = Math.min(1, pool / (r * 0.7)) * Math.min(1, dt * 3.2); ball.vx += (f.x - ball.vx) * k; ball.vz += (f.z - ball.vz) * k; if (sp > 0.8) sand.water.push(ball.x, ball.z, r * 0.9 + 0.2, ball.vx, ball.vz); } if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
+  const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.02) { const f = sand.water.flow(ball.x, ball.z), k = pool < r * 0.5 && Math.hypot(f.x, f.z) < 0.7 ? 0 : Math.min(1, pool / (r * 0.7)) * Math.min(1, dt * 3.2); ball.vx += (f.x - ball.vx) * k; ball.vz += (f.z - ball.vz) * k; if (sp > 0.8) sand.water.push(ball.x, ball.z, r * 0.9 + 0.2, ball.vx, ball.vz); } if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
   const h = sand.height(ball.x, ball.z), s = r * 0.5, gx = (sand.height(ball.x + s, ball.z) - sand.height(ball.x - s, ball.z)) / (2 * s), gz = (sand.height(ball.x, ball.z + s) - sand.height(ball.x, ball.z - s)) / (2 * s);
   const want = Math.max(h - r * 0.19 - 0.012, -r * 0.27 - 0.03) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
   if (ball.air) return;
@@ -570,8 +570,8 @@ function placeCam(dt) {
   camera.lookAt(look);
 }
 function hud(dt) {
-  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? `${combo} ×2` : combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `${complaints} of ${SCENE_N} complaints` : '';
-  $('goaltext').textContent = rules.goalText(ball, beaten); const nx = target ? `Next: ${target.label.toLowerCase()}, ${Math.max(1, Math.ceil((target.eats - ball.r) * 200))}\u00a0cm to go` : ''; if ($('next').textContent !== nx) $('next').textContent = nx;
+  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 9 ? Math.min(1, comboT * 2) : 0; if (combo > 9 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? '×2' : '×' + combo; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';
+  $('goaltext').textContent = rules.goalText(ball, beaten);
   { const k = powers.kind, el = $('power'); el.hidden = !k; if (k) { if (el.k !== k) { el.k = k; $('powername').textContent = POWERS[k].name; el.style.setProperty('--c', '#' + POWERS[k].color.toString(16).padStart(6, '0')); } $('powerfill').style.transform = `scaleX(${powers.part})`; } else el.k = null; }
   if (show.chaos > 0) { const s = Math.ceil(show.chaos); if ($('clock').n !== s) { $('clock').n = s; $('clock').textContent = s; } $('chaosfill').style.transform = `scaleX(${show.chaos / CHAOS})`; }
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
@@ -604,7 +604,6 @@ function draw(dt) {
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
   writeEnts(dt); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
-  { const f = show.focus(faceAt) || (near[0] && faceAt.set(near[0].x, near[0].y, near[0].z)); face.draw(dt, ball, r, camera, rules.active ? 'wide' : show.mood || (ball.meteor ? 'dizzy' : fever ? 'look' : ''), f, clock); face.group.visible = cine < 0.4; }
   world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
 }
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

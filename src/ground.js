@@ -71,7 +71,7 @@ export function createGround(scene, renderer, L, time) {
     for (let i = 0; i < 3; i++) if (waves[i].w > 0) { waves[i].z += dt; if (waves[i].z * info[i].x > info[i].y) waves[i].w = 0; }
     // The tide slowly smooths what it reaches, one strip at a time: a few seconds in the surf, much longer up the beach.
     const w = 32, i0 = sweep * w, jt = Math.floor(cz(L.sea - 4)); sweep = (sweep + 1) % (NX / w); let any = false; for (let j = jt; j < NZ; j++) { const z = Z0 + (j + 0.5) * CELL, k0 = 1 - 0.006 - 0.07 * THREE.MathUtils.smoothstep(z, L.sea - 1.5, L.sea + 3); for (let i = i0; i < i0 + w; i++) { const k = j * NX + i; if (H[k] > 0.002 || H[k] < -0.002) { H[k] *= k0; any = true; } else H[k] = 0; } }
-    if (any) touch(i0, jt, i0 + w - 1, NZ - 1); water.update(dt);
+    if (any) touch(i0, jt, i0 + w - 1, NZ - 1); if (height(x, z) < -0.05) water.dig(x, z); water.update(dt);
   }
   const src = new THREE.Box2(new THREE.Vector2(0, 0), new THREE.Vector2(TILE, TILE)), dst = new THREE.Vector2();
   function upload() { let n = 0; for (const t of dirty) { if (n++ > 6) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
@@ -89,13 +89,13 @@ function material(L, time, tex, waves, info, tW, hole) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 P=wP.xz; ${hole ? 'if(abs(P.x-uHole.x)<uHole.z&&abs(P.y-uHole.y)<uHole.w) discard;' : ''} diffuseColor.rgb*=mix(vec3(.888,.687,.423),vec3(.768,.571,.352),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); float e=.09,h0=gH(P); vec2 G=vec2(gH(P+vec2(e,0.))-gH(P-vec2(e,0.)),gH(P+vec2(0.,e))-gH(P-vec2(0.,e)))/(2.*e); vec4 q4=vec4(gH(P+vec2(.24,0.)),gH(P-vec2(.24,0.)),gH(P+vec2(0.,.24)),gH(P-vec2(0.,.24))); G=G*.75+vec2(q4.x-q4.y,q4.z-q4.w)/.48*.25; float cave=dot(q4,vec4(.25))-h0;
         G+=vec2(gW(P+vec2(.1,0.))-gW(P-vec2(.1,0.)),gW(P+vec2(0.,.1))-gW(P-vec2(0.,.1)))/.2; gN=vec3(-G.x,0.,-G.y)*1.15; float packed_=smoothstep(-.015,-.09,h0), loose=smoothstep(.01,.07,h0);
-        vec3 s1=texture2D(tSand,P*.19).rgb,s2=texture2D(tSand,P.yx*.043+.37).rgb,s3=texture2D(tSand,P*.9).rgb; diffuseColor.rgb*=mix(1.,s1.r*2.,.2*(1.-packed_*.75))*mix(1.,s2.r*2.,.3)*mix(1.,s3.r*2.,.12+loose*.15);
+        vec3 s1=texture2D(tSand,P*.19).rgb,s2=texture2D(tSand,P.yx*.043+.37).rgb,s3=texture2D(tSand,P*.9).rgb; diffuseColor.rgb*=mix(1.,s1.r*2.,.12*(1.-packed_*.75))*mix(1.,s2.r*2.,.18)*mix(1.,s3.r*2.,.12+loose*.15);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.70,.63,.56),packed_)*mix(1.,1.05,loose);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.42),clamp(cave*7.,0.,.85))*(1.+clamp(-cave*3.2,0.,.16)); // creases darken, crests catch the light
         wet=smoothstep(-4.2,-.4,P.y-(${L.sea}.+sin(P.x*.3)*.5+sin(P.x*.11+1.)*.8)); { vec4 A; levelA(P,A); wet=max(wet,A.b*.95); }
-        diffuseColor.rgb*=mix(1.,.5,wet);
-        sN=vec3((s1.gb*2.-1.)*.5*(1.-packed_*.85)*(1.-loose*.6)+(s2.gb*2.-1.)*.7*(1.-packed_*.6)+(s3.gb*2.-1.)*(.22+loose*.4),0.)*(1.-wet*.8);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.95,.16,wet);')
+        diffuseColor.rgb*=mix(1.,.72,wet);
+        sN=vec3((s1.gb*2.-1.)*.3*(1.-packed_*.85)*(1.-loose*.6)+(s2.gb*2.-1.)*.4*(1.-packed_*.6)+(s3.gb*2.-1.)*(.22+loose*.4),0.)*(1.-wet*.8);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.95,.32,wet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(0.,1.,0.)+gN+vec3(sN.x,0.,-sN.y)),0.)).xyz);'); };
   return m;
 }
