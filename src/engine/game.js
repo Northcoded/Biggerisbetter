@@ -10,7 +10,8 @@ import { createInput } from '../input.js';
 import { createQualityController, summarizeFrames } from './performance.js';
 import { createClock } from './clock.js';
 import { SpatialGrid } from './spatial.js';
-import { addLoad, driveResponse, loadOffset, movable, collideBall, collideProps, slide, pickupKick, starterAssist, pickupRange, growthMultiplier, glanceObstacle } from './physics.js';
+import { addLoad, ballMass, driveResponse, loadOffset, starterAssist, pickupRange, growthMultiplier } from './physics.js';
+import { createBodies, hasBody, ROOTS } from './bodies.js';
 import { createVinyl, vinyl } from '../vinyl.js';
 import * as sfx from '../audio.js';
 
@@ -66,12 +67,12 @@ const UP = new THREE.Vector3(0, 1, 0), q1 = new THREE.Quaternion(), q2 = new THR
 for (const h of bricks.huts) L.props.push({ type: 'roof', x: h.x, z: h.z, yaw: 0, up: h.top, hut: h });
 for (const type in PROPS) {
   const T = PROPS[type], all = L.props.filter(p => p.type === type); if (!all.length || T.actor) continue;
-  setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed|car$|phone|horse|picnic|mono/.test(type);
+  setSurf(surfOf(T)); const geo = T.geo(); setSurf(0); const b = geo.boundingBox, mesh = meshes[type] = inst(geo, all.length), fixed = /roof|tower|fence|line|net|arch|tent|stall|tub|bed|car$|phone|horse|picnic|mono|barrel|crate/.test(type);
   const half = [b.max.x, b.max.y, b.max.z], thin = Math.min(...half);
   all.forEach((p, i) => {
     const s = type === 'roof' ? p.hut.w / 4.4 : fixed ? 1 : 0.88 + rng() * 0.28, tint = new THREE.Color(T.tints[Math.floor(rng() * T.tints.length)]);
-    const e = { T, mesh, i, tint, x: p.x, z: p.z, y: half[1] * s + (p.up || 0), h: half[1] * 2 * s, hy: half[1] * s, half: half.map(h => h * s), long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, q: new THREE.Quaternion(), st: p.hidden ? 'hidden' : p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, tum: 0, label: T.label, need: type === level.gateType ? L.goal - 0.06 : sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot * s, dirty: true, phase: rng() * 9, scene: p.scene, rally: p.rally, hut: p.hutIndex, forTower: p.tower, sea: T.sea, heat: 0, burn: 0, char: 0, fit: 1 };
-    if (T.sea) e.y = e.hy - 0.12;
+    const e = { T, type, mesh, i, tint, x: p.x, z: p.z, y: half[1] * s + (p.up || p.stack || 0), h: half[1] * 2 * s, hy: half[1] * s, half: half.map(h => h * s), long: Math.max(...half) * s, thin: thin * s, s, yaw: p.yaw, solid: hasBody(type, p), isGate: type === level.gateType, q: new THREE.Quaternion(), st: p.hidden ? 'hidden' : p.up ? 'roof' : 'idle', wob: 0, wt: 0, vy: 0, vx: 0, vz: 0, tum: 0, label: T.label, need: type === level.gateType ? L.goal - 0.06 : sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot * s, dirty: true, phase: rng() * 9, scene: p.scene, rally: p.rally, hut: p.hutIndex, forTower: p.tower, sea: T.sea, heat: 0, burn: 0, char: 0, fit: 1 };
+    if (T.sea) { e.y = e.hy - 0.12; e.floaty = 2.4; }
     if (p.rally) { e.ox = p.x; e.oz = p.z; }
     if (p.hut) { p.hut.roof = e; e.hutRef = p.hut; }
     e.col = tint.clone(); e.M = new Float32Array(16); mesh.setColorAt(i, tint); (mesh.owners ||= []).push(e); ents.push(e); if (p.lit) e.eternal = true;
@@ -80,8 +81,8 @@ for (const type in PROPS) {
 }
 const crowd = createPeople(L.people, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
 for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 + rng() * 0.2; ents.push({ T, mesh: null, actor: 'dog', look: 0, dog: true, x: p.x, z: p.z, ox: p.x, oz: p.z, y: 0.31 * s, h: 0.62 * s, hy: 0.31 * s, half: [0.15, 0.31, 0.33], long: 0.36 * s, thin: 0.14, s, wx: s, wy: s, yaw: p.yaw, q: new THREE.Quaternion(), st: 'idle', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: T.label, need: sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot, dirty: true, phase: rng() * 9, heat: 0, burn: 0, char: 0, fit: 1, run: 0, tint: new THREE.Color() }); }
-const stuck = [];
-const rules = level.createRules({ L, ents, world, sand, take, release, say, toast, slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });
+const stuck = [], bodies = createBodies({ L, sand, huts: bricks.huts, phone: PHONE });
+const rules = level.createRules({ L, ents, world, sand, take, release, say, toast, blast, openGate: () => bodies.openGate(), slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });
 
 // ---------- Cloth and fire
 const cloth = createCloth(scene, dissolve(surface({ vertexColors: true, side: THREE.DoubleSide, fixed: 2 }))), fire = createFire(scene);
@@ -158,14 +159,14 @@ function spurt(text) {
   world.puff(ball.x, ball.r * 0.4, ball.z, 34, 0.07 + was * 0.07, 4 + was * 4, [0xffffff, 0xffe9b8, 0xffc21f]); if (rules.onGround(ball)) sand.ripple(ball.x, ball.z, Math.min(0.8, 0.08 + was * 0.18), 8 + was * 3, was * 7 + 2);
   for (const e of ents) { // whatever just became edible jumps out of its skin
     if (!/idle|flee|lie/.test(e.st) || e.rally || e.sea || e.T?.sea || e.need > ball.r * 1.12 || e.need < (L.stages[stage - 2]?.[0] || 0) || PLANTED.has(e.T) || e.hut !== undefined) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d > was * 9 + 5) continue;
-    e.base = e.st; e.st = 'fall'; e.vy = 3 + Math.random() * 1.8; e.wob = 1; e.wt = 0; }
+    if (e.b) { if (e.person || e.mode2 === 'free') knock(e, (Math.random() - 0.5) * 1.5, 3.2 + Math.random() * 1.6, (Math.random() - 0.5) * 1.5, 2.5); continue; } e.base = e.st; e.st = 'fall'; e.vy = 3 + Math.random() * 1.8; e.wob = 1; e.wt = 0; }
 }
 // Scenes: enough of one gets rolled up and it is logged as a complaint.
 let complaints = 0; const SCENES = L.scenes, SCENE_N = Object.keys(SCENES).length;
 function finishScene(id) { const s = SCENES[id]; if (!s || s.done) return; s.done = true; complaints++; toast(s.title); toastT = 3; $('toast').classList.add('big'); sfx.fanfare(); }
 function wreck(e) { const s = SCENES[e.scene]; if (!s || s.done) return; s.n = (s.n || 0) + 1; if (s.n >= (s.need || 1) && !(e.scene === 'fireworks' && !e.T?.boom) && !(e.scene === 'volley' && e.rally)) finishScene(e.scene); }
 // Throw something that was hidden (planks, roof pieces, a man on a toilet) into the world.
-function release(e, x, y, z, vx, vy, vz) { e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz; e.st = 'fall'; e.tum = e.person ? 0 : 4 + Math.random() * 6; e.dirty = true; e.yaw = Math.random() * 6; grid.update(e); }
+function release(e, x, y, z, vx, vy, vz) { e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz; e.st = 'fall'; e.tum = e.person ? 0 : 4 + Math.random() * 6; e.dirty = true; e.yaw = Math.random() * 6; e.hut = undefined; grid.update(e); if (e.person || e.solid) { orient(e); e.st = 'idle'; knock(e, vx, vy, vz, 3, true); } }
 function clothOn(e) { // a towel stops being a board and becomes a towel
   if (!e.cloth) { q2.setFromEuler(eu.set(0, e.yaw, 0)); e.cloth = cloth.add(e.tint, (x, y, v) => v.set(x * 0.95, 0, (y - 0.5) * 1.75).applyQuaternion(q2).add(v2.set(e.x, 0.05, e.z))); if (e.cloth && e.char) cloth.paint(e.cloth, e.char); }
   if (e.cloth) { cloth.stick(e.cloth, e.dir); e.cloth.gone = () => { e.cloth = null; }; }
@@ -173,11 +174,60 @@ function clothOn(e) { // a towel stops being a board and becomes a towel
 function orient(e) {
   if (!e.custom) { const w = e.wob * Math.sin(e.wt * 22) * 0.3; e.q.setFromEuler(eu.set(e.st === 'lie' ? -1.57 : e.st === 'flee' ? 0.18 : w + (e.tx || 0), e.yaw, w * 0.8, 'YXZ')); if (e.gx || e.gz) { const f = PLANTED.has(e.T) ? 1.3 : e.person ? 0.5 : 1; e.q.premultiply(q2.setFromUnitVectors(UP, v1.set(-e.gx * f, 1, -e.gz * f).normalize())); } }
 }
+// Everything that gets knocked about goes through here. People tumble, rooted things tear out of the sand.
+const wakeList = [], blastList = [];
+function knock(e, vx, vy, vz, spin = 2, set = false) {
+  if (e.st === 'stuck' || e.st === 'hidden' || e.st === 'roof' || e.towels) return;
+  if (e.type === 'castle') { crumbled.add(e); return; }
+  if (e.person || e.dog || e.T?.mover) { if (e.st === 'swim' || e.st === 'buried' || e.st === 'perch') return; if (e.st !== 'tumble') { if (e.person && e.st === 'lie') { e.y = Math.max(e.y, 0.3); } e.st = 'tumble'; e.mode = null; e.down = 0; if (e.person && Math.random() < 0.5) sfx.voice(e.pitch * 1.25, 0.9, false); } e.down = 0; }
+  else if (ROOTS[e.type] === Infinity) { e.wob = 1; e.wt = 0; return; }
+  const was = e.mode2 === 'free'; bodies.free(e); if (set) e.b.setLinvel({ x: vx, y: vy, z: vz }, true); else bodies.shove(e, vx, vy, vz, 0);
+  const k = Math.min(9, spin * 1.4 / Math.max(0.4, Math.min(1.6, e.long))), l = Math.hypot(vx, vz) || 1; e.b.setAngvel({ x: vz / l * k + (Math.random() - 0.5) * k * 0.6, y: (Math.random() - 0.5) * k, z: -vx / l * k + (Math.random() - 0.5) * k * 0.6 }, true);
+  if (!was && ROOTS[e.type]) { sand.dent(e.x, e.z, 0.35 + e.foot * 0.3, 0.12); world.puff(e.x, 0.1, e.z, 10, 0.08 + e.long * 0.03, 2.5, [0xf6d79c, 0xe3c7a0]); sfx.crunch(0.5); }
+  }
+function blast(x, z, R, power, up = 0.7) {
+  for (const e of grid.query(x, z, R, blastList)) { if (!e.b || e.isGate) continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / R) * power, root = ROOTS[e.type]; if (k < 0.4 || (root && e.mode2 === 'rooted' && k * 0.9 < root)) { if (k > 0.2) { e.wob = 1; e.wt = 0; e.dirty = true; } continue; } const f = 1 / Math.max(1, Math.sqrt(e.m * 0.8)); knock(e, dx / d * k * f, k * up * f * (0.8 + Math.random() * 0.5), dz / d * k * f, 2 + k * 0.4); }
+}
+function crumbleCastle(e) { sfx.crunch(0.8); world.cloud(e.x, 0.4, e.z, 10, 0.4, 2.4, [0xf0d8b0, 0xe3c7a0, 0xf6e3bd], 0.6); world.puff(e.x, 0.4, e.z, 26, 0.09, 3.2, [0xf0d8b0, 0xe3c7a0]); sand.heap(e.x, e.z, 0.75 * e.s, 0.34 * e.s); bodies.remove(e); grid.remove(e); e.st = 'hidden'; e.dirty = true; }
+// Something touched something, hard enough to matter. j = the shove between them (mass x speed).
+let thudT = 0;
+function hit(e, by, j) {
+  physicsStats.impacts++;
+  if (e.brick) return; const v = j / Math.max(0.02, e.m || 1), hx = by.ball ? ball.vx : by.vx || 0, hz = by.ball ? ball.vz : by.vz || 0;
+  if (by.ground) { // landing: a crater to match
+    if (e.mode2 !== 'free') return; if (v > 2.2 && e.z < L.sea + 1) { sand.dent(e.x, e.z, Math.min(2.4, Math.max(0.2, e.foot * 0.9)), Math.min(0.34, 0.02 + v * 0.011 * (0.5 + Math.min(1.8, e.long)))); world.puff(e.x, 0.08, e.z, Math.min(9, 2 + v * e.long | 0), 0.04 + e.long * 0.04, 1.2 + v * 0.25, [0xf0d8b0, 0xe3c7a0]); } if (v > 3 && thudT <= 0) { sfx.thud(Math.min(0.6, 0.12 + e.m * 0.2)); thudT = 0.07; } return; }
+  if (thudT <= 0 && j > 0.12) { sfx.thud(Math.min(0.5, 0.12 + j * 0.12)); thudT = 0.06; }
+  if (by.ball) { ball.squash = Math.max(ball.squash, Math.min(0.14, j * 0.05)); if (e.eternal && !ballHot && ball.r > 0.7) shake = Math.max(shake, 0.1); }
+  if (by.bs && j > 1.6 && e.mode2 === 'free') bricks.punch(e.x, e.y, e.z, Math.min(1.1, 0.25 + j * 0.12 + e.long * 0.3), e.vx, e.vz);
+  if (e.type === 'castle' && j > 0.1) { crumbled.add(e); return; }
+  if (e.T?.boom && j > 3) ignite(e);
+  if ((e.person || e.dog || e.T?.mover) && e.mode2 === 'led' && j > (by.ball ? 0.55 : 0.3)) { const k = Math.min(6.5, 1.2 + j * 1.6), l = Math.hypot(hx, hz) || 1; knocked.push([e, hx / l * k, 1.6 + k * 0.35, hz / l * k, 3]); return; }
+  const root = ROOTS[e.type]; if (root && e.mode2 === 'rooted') { e.wob = 1; e.wt = 0; e.dirty = true; if (j > root) { const l = Math.hypot(hx, hz) || 1, k = Math.min(5, j / Math.max(0.2, e.m) * 0.7); knocked.push([e, hx / l * k, 0.6 + k * 0.2, hz / l * k, 1.6]); } }
+  if ((by.burn > 0 || by.eternal) && e.T?.mat && !e.burn && e.char < 1) { e.heat += 60; if (e.heat > MATERIALS[e.T.mat].ignite) ignite(e); }
+}
+const knocked = [], crumbled = new Set();
+// Loose things flatten, plough and pile up sand as they go.
+function traces(e, floor) {
+  if (e.brick || !e.awake || e.wet > 0.2 || e.z > L.sea + 1 || e.y - floor > e.long * 1.05) return; const sp = Math.hypot(e.vx, e.vz); if (sp < 0.7) return;
+  if ((e.trail = (e.trail || 0) + sp / 60) < Math.max(0.12, e.foot * 0.3)) return; e.trail = 0; const w = Math.max(0.14, Math.min(0.9, e.foot * 0.55)); sand.dent(e.x, e.z, w, Math.min(0.09, 0.018 + e.m * 0.02 + e.long * 0.012));
+  if (sp > 2.5 && Math.random() < 0.5) world.puff(e.x, floor + 0.05, e.z, 1, 0.04 + e.long * 0.03, 0.8 + sp * 0.15, [0xf0d8b0, 0xe3c7a0]);
+}
+// One tick of the shared world, with the ball as part of it.
+function physics(dt, from) {
+  thudT -= dt; const out = bodies.step(dt, ball, from, ballMass(ball), stuck, hit), dx = out.x - ball.x, dz = out.z - ball.z;
+  if (Math.abs(dx) + Math.abs(dz) > 1e-4) { const wx = (ball.x - from.x) / dt, wz = (ball.z - from.z) / dt; ball.vx += out.vx - wx; ball.vz += out.vz - wz; ball.x = out.x; ball.z = out.z; }
+  if (out.y > ball.y + 0.015) { ball.y = Math.min(out.y, ball.y + 6 * dt); if (ball.air) ball.vy = Math.max(ball.vy, 0); ball.perched = true; }
+  for (const k of knocked) knock(...k); knocked.length = 0; for (const e of crumbled) if (e.b) crumbleCastle(e); crumbled.clear();
+  bodies.read(dt, clock, traces);
+  // The bank of sand in front of the ball carries whatever is lying in it.
+  const sp = Math.hypot(ball.vx, ball.vz); if (!ball.air && sp > 0.6 && rules.onGround(ball)) { const r = ball.r, R = r * 1.75 + 0.3; for (const e of grid.query(ball.x, ball.z, R, wakeList)) { if (!e.b || e.mode2 !== 'free' || (e.person && e.st !== 'tumble')) continue; const ex = e.x - ball.x, ez = e.z - ball.z, d = Math.hypot(ex, ez) || 0.1, ahead = (ex * ball.vx + ez * ball.vz) / (d * sp); if (d > R || ahead < -0.2 || e.y - e.thin > r) { if (d < r * 1.3 + e.foot) e.b.wakeUp(); continue; } e.b.wakeUp(); const k = (1 - d / (R + e.foot)) * (0.4 + 0.6 * ahead) * Math.min(1, r / Math.max(0.2, e.long)) * dt * (r >= e.need ? 7 : 11); bodies.shove(e, (ball.vx * 0.8 + ex / d * sp * 0.5) * k, sp * 0.3 * k, (ball.vz * 0.8 + ez / d * sp * 0.5) * k, 0.8); } }
+}
 function take(e) {
   if (e.st === 'stuck') return;
+  { const sp = Math.hypot(ball.vx, ball.vz), k = Math.min(1, e.long / ball.r) * Math.min(1, sp / 4); if (k > 0.25 && state === 'play') for (const o of grid.query(e.x, e.z, e.foot + 0.5 + ball.r * 0.4, blastList)) { // whatever it was touching gets the rest of the bump
+    if (o === e || !o.b || o.isGate || o.m > ballMass(ball) * 2) continue; const root = ROOTS[o.type]; if (root && o.mode2 === 'rooted' && root > ballMass(ball) * sp * 0.5) continue; const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz) || 0.1; if (o.mode2 === 'free' && o.st !== 'tumble' && Math.hypot(o.vx || 0, o.vz || 0) > sp * 0.7) continue; knock(o, ball.vx * 0.75 * k + dx / d * sp * 0.35 * k, (1 + sp * 0.3) * k * (0.7 + Math.random() * 0.6), ball.vz * 0.75 * k + dz / d * sp * 0.35 * k, 2.5); } }
   grid.remove(e);
-  orient(e);
-  if (e.st !== 'stuck' && e.gy) e.y += e.gy;
+  if (e.mode2 !== 'free' || !e.b) { orient(e); if (e.gy) e.y += e.gy; } if (e.b) bodies.wake(e.x, e.z, e.foot + 1.2, grid.query(e.x, e.z, e.foot + 1.2, wakeList)); bodies.remove(e);
   attach(e); addLoad(ball, e); stuck.push(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); grow(e.gain); sfx.pop(ball.r, combo, e.gain / ball.grown);
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
@@ -191,6 +241,7 @@ function take(e) {
 
 }
 const brickApi = {
+  loose(b, spin) { b.brick = true; b.long = 0.31; b.thin = 0.15; b.foot = 0.3; b.need = BRICK.need; bodies.add(b, 'free'); b.b.setLinvel({ x: b.vx, y: b.vy, z: b.vz }, true); b.b.setAngvel({ x: b.vz * spin, y: (Math.random() - 0.5) * 2, z: -b.vx * spin }, true); }, drop(b) { bodies.remove(b); },
   take(b) { attach(b); addLoad(ball, b, 0.025); grow(BRICK.gain, true); sfx.crunch(0.8); tally.Bricks = (tally.Bricks || 0) + 1; if (Math.random() < 0.15) world.puff(b.x, b.y, b.z, 2, 0.14, 3, [b.H.color, 0xffe9cf]); if (bricks.stuck.length > MAX_BRICKS) bricks.hide(bricks.stuck.shift()); },
   ground: (x, z) => sand.height(x, z),
   land(b) { if (b.hit > 3) sand.dent(b.x, b.z, 0.3, Math.min(0.09, b.hit * 0.009)); if (Math.random() < 0.1) { sfx.crunch(0.5); world.puff(b.x, 0.1, b.z, 2, 0.13, 2, [0xffe9cf]); } },
@@ -205,6 +256,7 @@ dissolve(mat); dissolve(bricks.material);
 let slowmo = 0;
 
 function moveBall(dt) {
+  const from = { x: ball.x, y: ball.y, z: ball.z };
   const i = input.read(), r = ball.r, top = (5.4 + r * 3.1) * (1 + ball.rush * 0.15), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   ball.ix=ix; ball.iz=iz;
   const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * (ball.air ? 0.3 : 1));
@@ -214,13 +266,14 @@ function moveBall(dt) {
   if (i.hop && playing && !ball.air) { ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)) * (0.8 + 0.2 * response); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
   i.hop = false;
   const ox = ball.x, oz = ball.z; ball.x += ball.vx * dt; ball.z += ball.vz * dt;
-  if (ball.air) { ball.vy -= 16 * dt; ball.y += ball.vy * dt; if (ball.y <= r + ball.gnd) { const hit = -ball.vy; ball.y = r + ball.gnd; ball.vy = 0; ball.air = false; slam(hit); } } else ball.y = r + ball.gnd;
+  if (ball.air) { ball.vy -= 16 * dt; ball.y += ball.vy * dt; if (ball.y <= r + ball.gnd) { const hit = -ball.vy; ball.y = r + ball.gnd; ball.vy = 0; ball.air = false; slam(hit); } } else if (ball.y > r + ball.gnd + 0.03) { ball.vy -= 16 * dt; ball.y = Math.max(r + ball.gnd, ball.y + ball.vy * dt); } else { ball.y = r + ball.gnd; ball.vy = 0; }
   sinkIn(dt);
 
   const brickHit = bricks.block(ball), boundaryHit = rules.boundBall(ball, ox, oz);
   const bonk = brickHit || boundaryHit;
   if (bonk) { ball.squash = 0.12; sfx.thud(0.5); }
 
+  physics(dt, from); rules.boundBall(ball, ball.x, Math.max(ball.z, oz));
   // Roll: axis is up x velocity, so the top of the ball moves the way you're going.
   const dx = ball.x - ox, dz = ball.z - oz, d = Math.hypot(dx, dz);
   if (d > 1e-6) { ball.q.premultiply(q1.setFromAxisAngle(v1.set(dz / d, 0, -dx / d), d / r)).normalize(); }
@@ -233,11 +286,12 @@ function sinkIn(dt) {
   if (!dry) { ball.gnd += -ball.gnd * Math.min(1, dt * 6); return; }
   const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
   const h = sand.height(ball.x, ball.z), s = r * 0.5, gx = (sand.height(ball.x + s, ball.z) - sand.height(ball.x - s, ball.z)) / (2 * s), gz = (sand.height(ball.x, ball.z + s) - sand.height(ball.x, ball.z - s)) / (2 * s);
-  const want = Math.max(h - r * 0.13, -r * 0.18) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
+  const want = Math.max(h - r * 0.17, -r * 0.24) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
   if (ball.air) return;
   ball.vx -= gx * 5 * dt; ball.vz -= gz * 5 * dt;
   const moved = sand.press(ball.x, ball.z, r, ball.gnd, ball.vx, ball.vz); ball.dug = moved;
-  if (moved > 0.4 && sp > 2 && pool < 0.02 && Math.random() < 0.5) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.7 + Math.random() * 0.6); world.puff(ball.x + Math.sin(a) * r * 0.55, 0.08, ball.z + Math.cos(a) * r * 0.55, 1, 0.05 + r * 0.045, 1 + r * 0.7, [0xf0d8b0, 0xe3c7a0]); }
+  ball.spray = (ball.spray || 0) + moved * sp * 0.05 + sp * r * dt * 5; const turn = Math.abs(ball.vx * (ball.iz || 0) - ball.vz * (ball.ix || 0)) / (sp + 0.1); while (ball.spray > 1 && sp > 1.6 && pool < 0.02) { ball.spray -= 1; const s = Math.random() < 0.5 ? 1 : -1, a = Math.atan2(ball.vx, ball.vz) + s * (0.6 + Math.random() * 1.1); world.spray(ball.x + Math.sin(a) * r * 0.62, ball.gnd + 0.08, ball.z + Math.cos(a) * r * 0.62, Math.sin(a) * sp * (0.35 + turn) + ball.vx * 0.25, 1.1 + Math.random() * (0.9 + r * 0.9 + turn * 2), Math.cos(a) * sp * (0.35 + turn) + ball.vz * 0.25, 0.022 + r * 0.02); } ball.spray = Math.min(ball.spray, 3);
+  if (moved > 0.4 && sp > 2 && pool < 0.02 && Math.random() < 0.3) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.7 + Math.random() * 0.6); world.puff(ball.x + Math.sin(a) * r * 0.55, 0.08, ball.z + Math.cos(a) * r * 0.55, 1, 0.05 + r * 0.045, 1 + r * 0.7, [0xf0d8b0, 0xe3c7a0]); }
 }
 // Objects ride the sand: they rise and drop with it, lean on slopes, and slide off the steep ones.
 function settle(e, dt, d) {
@@ -248,16 +302,15 @@ function settle(e, dt, d) {
   if (Math.abs(e.gy - was) > 1e-4 || steep > 0.004) e.dirty = true;
 }
 const PLANTED = new Set(level.planted.map(k => PROPS[k])), shocks = [];
-for (const e of ents) e.fixed = PLANTED.has(e.T) || e.hut !== undefined;
 function toss(dt) { // the ripple reaches people a moment after you land
-  for (let i = shocks.length - 1; i >= 0; i--) { const s = shocks[i]; s.t += dt; const front = s.t * s.v; for (const e of s.list) { if (e.tossed === s || Math.hypot(e.x - s.x, e.z - s.z) > front) continue; e.tossed = s; if (/stuck|fall|hidden/.test(e.st)) continue; const k = 1 - e.sd / s.R; e.wob = 1; e.wt = 0; e.base = e.st; e.st = 'fall'; e.vy = (1.2 + s.r * 1.9) * k + 0.8; e.vx = (e.x - s.x) / (e.sd + 0.1) * k * s.r * 1.3; e.vz = (e.z - s.z) / (e.sd + 0.1) * k * s.r * 1.3; if (PLANTED.has(e.T)) e.vx = e.vz = 0; } if (front > s.R) shocks.splice(i, 1); }
+  for (let i = shocks.length - 1; i >= 0; i--) { const s = shocks[i]; s.t += dt; const front = s.t * s.v; for (const e of s.list) { if (e.tossed === s || Math.hypot(e.x - s.x, e.z - s.z) > front) continue; e.tossed = s; if (/stuck|fall|hidden/.test(e.st)) continue; const k = 1 - e.sd / s.R; if (e.b) { const w = k * (1 + s.r * 1.5), root = ROOTS[e.type], f = 1 / Math.max(1, Math.sqrt(e.m)); if (root && e.mode2 === 'rooted' && w * s.r < root) { e.wob = 1; e.wt = 0; continue; } if (e.person && w < 1.3) { e.wob = 1; e.wt = 0; continue; } const d = e.sd + 0.1; knock(e, (e.x - s.x) / d * w * 1.1 * f, (1.4 + w * 1.5) * f, (e.z - s.z) / d * w * 1.1 * f, 2.5); continue; } e.wob = 1; e.wt = 0; e.base = e.st; e.st = 'fall'; e.vy = (1.2 + s.r * 1.9) * k + 0.8; e.vx = (e.x - s.x) / (e.sd + 0.1) * k * s.r * 1.3; e.vz = (e.z - s.z) / (e.sd + 0.1) * k * s.r * 1.3; if (PLANTED.has(e.T)) e.vx = e.vz = 0; } if (front > s.R) shocks.splice(i, 1); }
 }
 function slam(v) {
   const r = ball.r; ball.squash = Math.min(0.3, v * 0.035); shake = Math.max(shake, Math.min(0.5, r * 0.13)); sfx.thud(Math.min(1, 0.3 + r * 0.3));
   world.puff(ball.x, 0.1, ball.z, 14, 0.06 + r * 0.08, 2 + r * 2, [0xf6d79c, 0xffe9b8]);
 if (!rules.onGround(ball)) return;
-  const R = r * 5 + 1, s = { x: ball.x, z: ball.z, r, R, t: 0, v: 7 + r * 3, list: [] }; ball.punch = Math.min(r * 0.2, v * r * 0.02); sand.ripple(ball.x, ball.z, Math.min(0.95, 0.06 + r * 0.22), s.v, R * 1.25);
-  for (const e of grid.query(ball.x, ball.z, R, nearby)) { if (/stuck|roof|hidden|perch|topple|hang|buried|swim/.test(e.st) || rules.isGate(e) || e.rally || e.T?.sea) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < R && e.long < r * 4) { e.sd = d; s.list.push(e); } } shocks.push(s);
+  const R = r * 5 + 1, s = { x: ball.x, z: ball.z, r, R, t: 0, v: 7 + r * 3, list: [] }; ball.punch = Math.min(r * 0.32, v * r * 0.035); sand.dent(ball.x, ball.z, r * 1.25, Math.min(r * 0.4, 0.03 + v * r * 0.03)); for (let i = 0; i < 26 + r * 10; i++) { const a = Math.random() * 6.28, q = 0.7 + Math.random(); world.spray(ball.x + Math.sin(a) * r * 0.7, 0.1, ball.z + Math.cos(a) * r * 0.7, Math.sin(a) * v * 0.35 * q, (1.5 + v * 0.3) * q, Math.cos(a) * v * 0.35 * q, 0.03 + r * 0.025); } sand.ripple(ball.x, ball.z, Math.min(0.95, 0.06 + r * 0.22), s.v, R * 1.25);
+  for (const e of grid.query(ball.x, ball.z, R, nearby)) { if (/stuck|roof|hidden|perch|topple|hang|buried|swim/.test(e.st) || rules.isGate(e) || e.rally) continue; const d = Math.hypot(e.x - ball.x, e.z - ball.z); if (d < R && e.long < r * 4) { e.sd = d; s.list.push(e); } } shocks.push(s);
 }
 
 // ---------- Dogs. They have their own things going on, until you stop moving.
@@ -287,26 +340,35 @@ function dogLife(e, dt, d, dx, dz) {
   if (e.mode === 'pee') e.run = 0; e.x += Math.sin(e.yaw) * e.run * dt; e.z += Math.cos(e.yaw) * e.run * dt;
 }
 
+// Up they get, wishing they had stayed at home.
+function getUp(e) {
+  const yaw = Math.random() * 6.28, sea = e.z > L.sea + 2; bodies.lead(e); e.q1 = e.q.clone(); e.rise = 0.45; e.y0 = e.y; e.yaw = yaw; e.wob = 0; e.gy = e.gx = e.gz = 0; e.pose = null; e.hut = undefined;
+  if (e.person) { e.wasSea = false; if (sea) { e.st = 'swim'; e.home = -0.3; e.y = -0.3; bodies.remove(e); } else { e.st = 'flee'; e.y = e.hy; } } else { e.st = 'idle'; e.y = e.hy; } e.dirty = true;
+}
 // ---------- Objects each frame
 function moveEnts(dt) {
   const r = ball.r, limit = L.half - 1.5;
   for (const e of ents) {
     if (e.st === 'stuck' || e.st === 'roof' || e.st === 'hidden' || e.st === 'topple' || e.st === 'perch') { grid.remove(e); continue; }
+    if (e.b && e.mode2 === 'free') { // the shared world is in charge of it
+      if (e.awake) { grid.update(e); e.wob = 0; }
+      if (e.st === 'tumble') { const calm = Math.hypot(e.vx, e.vy, e.vz) < 0.9; e.down += calm ? dt * 1.5 : dt * 0.35; if (e.down > 1 && e.z < L.sea + 1.5) getUp(e); else if (e.down > 2.2) getUp(e); }
+      continue;
+    }
+    if (e.rise > 0) { e.rise -= dt; }
     const oldX=e.x, oldZ=e.z;
     if (e.rally) { const t = clock * 0.75, k = t % 1, side = Math.floor(t) % 2 ? 1 : -1; e.x = e.ox + side * (2.6 - 5.2 * k); e.y = 1.7 + 5.5 * k * (1 - k); e.z = e.oz + Math.sin(Math.floor(t) * 2.3) * (0.8 - k); e.yaw = clock * 5; e.dirty = true; }
     rules.updateEntity(e);
     let dx = e.x - ball.x, dz = e.z - ball.z, d = Math.hypot(dx, dz) || 0.001;
     if (e.pickupDelay > 0) e.pickupDelay = Math.max(0, e.pickupDelay - dt);
-    if (e.st === 'slide') slide(e, dt);
     if (e.st === 'fall') {
       e.vy -= 14 * dt; e.y += e.vy * dt; e.x += e.vx * dt; e.z += e.vz * dt; if (e.spin) { e.yaw += e.spin * dt; e.wob = 0.6; } if (e.tum) e.tx = (e.tx || 0) + e.tum * dt;
       const f = e.person ? (e.base === 'lie' ? 0.22 : e.hy) : e.hy;
       if (e.y <= f) { if (e.vy < -3 && !e.sea && e.z < L.sea + 2) sand.dent(e.x, e.z, Math.min(2.6, Math.max(0.18, e.foot)), Math.min(0.32, -e.vy * 0.007 * (0.6 + e.long))); e.y = f;
         if (e.tum && e.vy < -4) { e.vy *= -0.35; e.vx *= 0.6; e.vz *= 0.6; e.tum *= 0.6; }
-        else if (movable(e) && Math.hypot(e.vx, e.vz) > 0.25) { e.st = 'slide'; e.vy = 0; e.tum *= 0.5; }
         else { e.spin = 0; e.st = e.person && !e.base ? 'flee' : e.base || 'idle'; e.base = null; e.vx = e.vz = e.tum = e.tx = 0; if (e.st === 'swim') e.y = e.home; }
         if (e.T === PROPS.roof) { // the roof goes to pieces
-          sfx.crash(); shake = 0.55; world.cloud(e.x, 0.4, e.z, 34, 0.7, 7, [0xffe9b8, 0xf0c066, 0xffe9cf]); const H = bricks.huts.indexOf(e.hutRef); e.st = 'hidden'; e.dirty = true;
+          sfx.crash(); shake = 0.55; blast(e.x, e.z, 5.5, 4.5); world.cloud(e.x, 0.4, e.z, 34, 0.7, 7, [0xffe9b8, 0xf0c066, 0xffe9cf]); const H = bricks.huts.indexOf(e.hutRef); e.st = 'hidden'; e.dirty = true;
           for (const s of ents) if (s.T === PROPS.shard && s.hut === H && s.st === 'hidden') { const a = Math.random() * 6.28, v = 2 + Math.random() * 4; s.char = e.char; if (s.char) recolour(s); release(s, e.x + Math.cos(a), 0.9, e.z + Math.sin(a), Math.cos(a) * v, 3 + Math.random() * 4, Math.sin(a) * v); if (e.burn > 0) ignite(s); }
           douse(e); grid.remove(e); continue;
         } }
@@ -320,13 +382,13 @@ function moveEnts(dt) {
     if (e.person && e.st !== 'fall' && !indoors) {
       const scary = (r > 0.5 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
       if (e.st === 'buried') e.scared = scary;
-      else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
+      else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; if (!e.b && !e.wasSea) bodies.add(e, 'led'); e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
       if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' ? a : a + 1.57; if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
     if (e.dog && e.st === 'idle') dogLife(e, dt, d, dx, dz);
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
     const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
-    if (e.sea) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
+    if (e.sea && !e.b) { e.y = e.hy - 0.12 + Math.sin(clock * 1.6 + e.phase) * 0.07; e.yaw += dt * 0.1; e.dirty = true; }
     if (e.wob > 0) { e.wob = Math.max(0, e.wob - dt * 1.3); e.wt += dt; e.dirty = true; }
     if(e.x!==oldX || e.z!==oldZ) grid.update(e);
   }
@@ -342,38 +404,15 @@ function ballContacts(dt) {
     let dx = e.x - ball.x, dz = e.z - ball.z, d = Math.hypot(dx, dz) || 0.001;
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Close enough and small enough: it gets sucked in.
-    if (!e.pickupDelay && r >= e.need && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && !PLANTED.has(e.T) && e.hut === undefined && (e.st === 'idle' || e.st === 'flee' || e.st === 'fall' || e.st === 'slide') && d < attraction + e.foot && !ball.air) { const pull = Math.min(d,(2.5 + r * 3.2 + assist*3.5) * dt); e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); }
-    dx = e.x - ball.x; dz = e.z - ball.z; d = Math.hypot(dx, dz) || 0.001;
-    // Contact
-    const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = r >= e.need ? Math.max(touch, r * 0.86) : touch, gap = ball.y - r;
-    if (d < reach + e.foot * (r >= e.need ? 0.8 : 1) && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r) {
-      if (r >= e.need) {
-        if (rules.isGate(e)) { grid.remove(e); rules.start(); }
-        else if (!e.pickupDelay && !pickupKick(ball, e, dx/d, dz/d)) take(e);
-        continue;
-      }
-      if (!e.T?.flat && !e.T?.open && e.st !== 'lie' && e.st !== 'hang') {
-        const nx = dx || dz ? dx / d : 1, nz = dz / d;
-        const mobile=movable(e), v = collideBall(ball, e, nx, nz, reach + e.foot - d, mobile);
-        if(!mobile) glanceObstacle(ball,nx,nz,ball.ix,ball.iz,dt);
-        grid.update(e);
-        if (v > 1) { physicsStats.impacts++; e.wob = 1; e.wt = 0; ball.squash = 0.1; sfx.thud(0.3); if (e.person) sfx.voice(e.pitch, 0.8, false); }
-      }
+    const edible = r >= e.need, body = e.b && e.mode2 === 'free';
+    if (edible && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && e.mode2 !== 'rooted' && e.hut === undefined && /idle|flee|fall|tumble/.test(e.st) && d < (e.long > r * 0.45 ? r * 1.12 : attraction) + e.foot && !ball.air) {
+      const pace = 2.5 + r * 3.2 + assist * 3.5; if (body) { const k = Math.min(1, dt * 9), v = e.b.linvel(); e.b.setLinvel({ x: v.x + (-dx / d * pace + ball.vx * 0.5 - v.x) * k, y: v.y, z: v.z + (-dz / d * pace + ball.vz * 0.5 - v.z) * k }, true); }
+      else { const pull = Math.min(d, pace * dt); e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); dx = e.x - ball.x; dz = e.z - ball.z; d = Math.hypot(dx, dz) || 0.001; }
     }
-  }
-}
-function chainCollisions() {
-  physicsStats.candidates = 0;
-  if (!ents.some(e => movable(e) && ['fall','slide'].includes(e.st) && Math.hypot(e.vx||0,e.vz||0)>=0.25)) return;
-  // Contact may move props across a cell boundary; update only those touched.
-
-  for (const a of ents) {
-    if (!movable(a) || Math.hypot(a.vx || 0, a.vz || 0) < 0.25 || !['fall','slide'].includes(a.st)) continue;
-    for (const b of grid.query(a.x, a.z, a.foot, nearby)) {
-      if (a === b || !movable(b)) continue;
-      if (b.bodyId < a.bodyId && Math.hypot(b.vx || 0,b.vz || 0) >= 0.25 && ['fall','slide'].includes(b.st)) continue;
-      physicsStats.candidates++;
-      if (collideProps(a,b)) { grid.update(a); grid.update(b); physicsStats.chainHits++; if (physicsStats.chainHits % 5 === 1) sfx.thud(0.18); }
+    const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = Math.max(touch, r * 0.86), gap = ball.y - r;
+    if (!edible && e.person && !e.b && e.pose === 'sit' && e.hut === undefined && e.st === 'idle' && d < touch + 0.3) { const sp = Math.hypot(ball.vx, ball.vz); if (sp > 1.2) knock(e, ball.vx * 0.8, 1.8 + sp * 0.3, ball.vz * 0.8, 3); }
+    if (edible && d < reach + e.foot * 0.8 && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r) {
+      if (rules.isGate(e)) { bodies.remove(e); grid.remove(e); rules.start(); } else take(e);
     }
   }
 }
@@ -454,8 +493,8 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt); chainCollisions();
-    for (const e of ents) if (e.st !== 'stuck' && (e.dirty || e.person || e.dog)) orient(e);
+    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt);
+    for (const e of ents) if (e.st !== 'stuck' && !(e.b && e.mode2 === 'free') && (e.dirty || e.person || e.dog)) { orient(e); if (e.rise > 0) { const k = Math.max(0, e.rise / 0.45); e.q.slerp(e.q1, k * k); e.y = e.hy + (Math.min(e.y0, e.hy) - e.hy) * k * k; } else if (e.y0 !== undefined) { e.y0 = undefined; if (e.st === 'flee' || e.st === 'idle') e.y = e.hy; } }
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !rules.active) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
@@ -528,8 +567,9 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 for (const [i, e] of ents.entries()) { e.bodyId = i; e.far = false; e.gy = e.gx = e.gz = 0; orient(e); }
+for (const e of ents) { if (/hidden|roof|perch|swim|buried|lie|hang/.test(e.st) || (e.person && (e.pose === 'sit' || e.hut !== undefined)) || (!e.person && !e.dog && !e.solid)) continue; bodies.add(e, e.person || e.dog || e.T?.mover ? 'led' : ROOTS[e.type] ? 'rooted' : 'free'); if (e.mode2 === 'free' && !e.sea) e.b.sleep(); }
 grid.rebuild(ents, e => !['stuck','roof','hidden','topple','perch'].includes(e.st));
-window.game = { physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
+window.game = { bodies, knock, blast, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
 requestAnimationFrame(loop);
 $('go').textContent = benchmarkMode ? 'Run benchmark' : 'Roll'; $('go').disabled = false;
 

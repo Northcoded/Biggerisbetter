@@ -29,7 +29,7 @@ export function part(g, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx =
 export function build(parts, centre = true) {
   if (parts.some(p => p.attributes.uv)) parts = parts.map(p => { if (p.index) p = p.toNonIndexed(); if (!p.attributes.uv) p.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.attributes.position.count * 2), 2)); return p; });
   const g = parts.length > 1 ? mergeGeometries(parts) : parts[0]; g.computeBoundingBox();
-  if (centre) { const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); g.computeBoundingBox(); }
+  if (centre) { const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); g.computeBoundingBox(); g.userData.centre = new THREE.Vector3(c.x, -g.boundingBox.min.y, c.z); }
   return g;
 }
 const W = 0xffffff, WOOD = 0xb5794a, DARK = 0x3a2a28;
@@ -120,7 +120,7 @@ export const PROPS = {
   bench: { mat: 'timber', label: 'Park bench, no park', need: 1, gain: 0.06, foot: 0.6, tints: [0xffffff], geo: () => build([toy('bench')]) },
   picnic: { mat: 'timber', label: 'Picnic table', need: 1.3, gain: 0.16, foot: 1.05, tints: [0xffffff], geo: () => build([toy('picnic', 1.1)]) },
   phone: { label: 'Phone box, ringing', need: 1.35, gain: 0.16, foot: 0.6, tints: [0xffffff], geo: () => build([toy('phone')]) },
-  barrels: { mat: 'timber', label: 'Barrels of something', need: 1.5, gain: 0.25, foot: 1.2, tints: [0xffffff], geo: () => build([toy('barrels')]) },
+  barrel: { mat: 'timber', label: 'Barrel of something', need: 1.05, gain: 0.05, foot: 0.52, tints: [0xffffff], geo: () => build([toy('barrel')]) },
   firepit: { hot: true, label: 'Fire pit', need: 1.25, gain: 0.12, foot: 0.75, tints: [0xffffff], geo: () => build([toy('firepit')]) },
   horse: { label: 'Statue of a horse', need: 1.75, gain: 0.4, foot: 0.7, tints: [0xffffff], geo: () => build([toy('horse')]) },
   car: { label: 'Family car, overpacked', need: 2.1, gain: 0.9, foot: 1.5, tints: [0x4aa8b8, 0xffc02e, 0xf2705a], geo: () => build([toy('car')]) },

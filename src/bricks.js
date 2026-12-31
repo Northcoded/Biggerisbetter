@@ -1,6 +1,6 @@
 // Buildings made of individual bricks. Each brick is held up by the ones under it; take those and it falls.
 import * as THREE from 'three';
-import { surface } from './look.js';
+import { surface, PHONE } from './look.js';
 const BW = 0.62, BH = 0.31, BD = 0.31;
 const REST = 0, WAIT = 1, FALL = 2, LOOSE = 3, STUCK = 4, GONE = 5;
 export const BRICK = { need: 1.12, gain: 0.0075, h: BH };
@@ -42,8 +42,10 @@ export function createBricks(scene, huts, L) {
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const put = b => mesh.setMatrixAt(b.i, m.compose(p.set(b.x, b.y, b.z), b.q, one));
   for (const b of list) { put(b); mesh.setColorAt(b.i, b.color); }
-  const stuck = [];
+  const stuck = [], fallen = [], MAX = PHONE ? 60 : 130;
 
+  // A heavy enough knock punches a hole.
+  function punch(x, y, z, r, vx, vz) { for (const H of hutsOut) if (Math.abs(x - H.x) < H.hw + 2 && Math.abs(z - H.z) < H.hd + 2) for (const b of H.bricks) if (b.st === REST && Math.hypot(b.x - x, b.y - y, b.z - z) < r) { leave(b); b.st = FALL; b.vx = vx * 0.6 + (Math.random() - 0.5); b.vz = vz * 0.6 + (Math.random() - 0.5); b.vy = 1 + Math.random() * 2; H.busy = true; } }
   function leave(b) { if (b.st === REST || b.st === WAIT) { b.H.left--; b.H.dirty = true; } }
   // ball: {x,y,z,r,vx,vz}; api: {take(b), knock()}
   function update(dt, ball, api) {
@@ -56,18 +58,14 @@ export function createBricks(scene, huts, L) {
       for (const b of H.bricks) {
         if (b.st >= STUCK) continue;
         if (b.st === WAIT) { H.busy = true; if ((b.t -= dt) <= 0) { leave(b); b.st = FALL; b.vx = (Math.random() - 0.5) * 1.6; b.vz = (Math.random() - 0.5) * 1.6; b.vy = 0; } }
-        else if (b.st === FALL) {
-          H.busy = any = true; b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-          // Keep debris on the beach, where the ball can get at it.
-          if (b.z < L.wall + 0.6) { b.z = L.wall + 0.6; b.vz = Math.abs(b.vz) * 0.5; } if (Math.abs(b.x) > L.half - 0.6) { b.x = Math.sign(b.x) * (L.half - 0.6); b.vx *= -0.5; }
-          const sp = Math.hypot(b.vx, b.vz) + 1; b.q.premultiply(dq.setFromAxisAngle(ax.set(b.vz + 0.3, 0.2, -b.vx).normalize(), sp * dt * 2.2));
-          const g = api.ground(b.x, b.z) + BH / 2; if (b.y < g) { b.y = g; b.hit = -b.vy; if (b.vy < -2.5) { b.vy *= -0.32; b.vx *= 0.6; b.vz *= 0.6; } else { b.st = LOOSE; } api.land(b); }
-          put(b);
+        else if (b.st === FALL) { // a solid block in the shared world, until it has settled and others need the room
+          H.busy = true; if (!b.b) { api.loose(b, 2.2); fallen.push(b); if (fallen.length > MAX) { let k = fallen.findIndex(o => !o.awake); const o = fallen.splice(Math.max(0, k), 1)[0]; api.drop(o); if (o.st === FALL) { o.st = LOOSE; o.y = Math.min(o.y, api.ground(o.x, o.z) + BH / 2 + (k < 0 ? 0 : 9)); put(o); } } }
+          if (b.awake) { any = true; put(b); if (b.y < 0.5 && !b.landed) { b.landed = true; b.hit = 5; api.land(b); } }
         }
         if (!can) continue;
         const dx = b.x - ball.x, dy = b.y - ball.y, dz = b.z - ball.z, d2 = dx * dx + dy * dy + dz * dz, R = ball.r + 0.2;
         const low = b.y < ball.r && dx * dx + dz * dz < Math.max(ball.r * 0.86, Math.sqrt(Math.max(0, ball.r ** 2 - (ball.r - Math.min(ball.r, b.y + BH / 2)) ** 2)) + 0.15) ** 2;
-        if (d2 < R * R || (low && ball.y < ball.r * 1.4)) { leave(b); b.st = STUCK; stuck.push(b); api.take(b); }
+        if (d2 < R * R || (low && ball.y < ball.r * 1.4)) { leave(b); if (b.b) { api.drop(b); const k = fallen.indexOf(b); if (k >= 0) fallen.splice(k, 1); } b.st = STUCK; stuck.push(b); api.take(b); }
         else if (b.st === REST && d2 < (R + 0.45) ** 2 && Math.hypot(ball.vx, ball.vz) > 2 && Math.random() < 0.25) { // knocked flying
           leave(b); b.st = FALL; const k = 0.7 + Math.random() * 0.8; b.vx = ball.vx * k; b.vz = ball.vz * k; b.vy = 2 + Math.random() * 4; any = true;
         }
@@ -95,6 +93,6 @@ export function createBricks(scene, huts, L) {
     }
     return hit;
   }
-  return { material: mesh.material, huts: hutsOut, stuck, list, update, block, BD,
+  return { material: mesh.material, huts: hutsOut, stuck, list, update, block, punch, fallen, BD,
     setMatrix: (b, mat) => mesh.setMatrixAt(b.i, mat), hide(b) { b.st = GONE; mesh.setMatrixAt(b.i, zero); }, flush() { mesh.instanceMatrix.needsUpdate = true; } };
 }

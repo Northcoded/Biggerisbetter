@@ -53,7 +53,12 @@ export function beach(rng) {
   // A short, visible starter trail rewards the first forward movement; explicit yaw keeps the rest of the seeded layout unchanged.
   for (let i=0;i<8;i++) put(i%3===0?'star':'shell',Math.sin(i*1.7)*0.27,10.45-i*0.47,i*0.8);
   for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 1.3 + i * 0.17; put(i % 3 ? 'shell' : 'star', Math.cos(a) * d, 11 + Math.sin(a) * d * 0.7); }
-  for (const [k, x, z, r, y] of [['car', -28.5, -24.5, 3, 1.4], ['horse', 28.5, -25, 1.5, -0.3], ['phone', 11.5, -26, 1, 0], ['firepit', -39, 9, 2, 0], ['barrels', -11, -25.6, 2.4, 0.2], ['chest', -41.5, -12, 1, 0.8], ['bench', -5.5, -9.5, 1.2, 0.2], ['bench', 17, -3, 1.2, -0.4]]) { taken.push([x, z, r]); put(k, x, z, y, k === 'firepit' ? { lit: true } : undefined); }
+  for (const [k, x, z, r, y] of [['car', -28.5, -24.5, 3, 1.4], ['horse', 28.5, -25, 1.5, -0.3], ['phone', 11.5, -26, 1, 0], ['firepit', -39, 9, 2, 0], ['chest', -41.5, -12, 1, 0.8], ['bench', -5.5, -9.5, 1.2, 0.2], ['bench', 17, -3, 1.2, -0.4]]) { taken.push([x, z, r]); put(k, x, z, y, k === 'firepit' ? { lit: true } : undefined); }
+  // ---- Things begging to be knocked over
+  taken.push([-11, -25, 2.8], [14.5, 9.5, 4.2], [-9, 8, 2], [3, -9, 1.6], [-22, -10, 1.6]);
+  [[-1.15, 0], [0, 0], [1.15, 0], [-0.575, 1.08], [0.575, 1.08], [0, 2.16]].forEach(([x, h]) => put('barrel', -11 + x, -25, 0, { stack: h }));
+  for (let i = 0; i < 9; i++) put('board', 11 + i * 0.85, 9.5 + Math.sin(i * 0.35) * 0.9, Math.PI / 2 - Math.cos(i * 0.35) * 0.35);
+  for (const [x, z] of [[-9, 8], [3, -9], [-22, -10]]) [[-0.62, 0], [0, 0], [0.62, 0], [-0.31, 1], [0.31, 1], [0, 2]].forEach(([dx, k]) => put('crate', x + dx, z, 0, { stack: k * 0.455, plain: true }));
   scatter('boat', 4, 2, 4); scatter('palm', 7, 1.2, -17, -8); scatter('cart', 3, 1.7, -9, 4);
   for (let i = 0, t = 0; i < 17 && t < 1400; t++) { // camps
     const x = rnd(-41, 41), z = rnd(-15, 12); if (!free(x, z, 2.2)) continue; taken.push([x, z, 2.1]); i++;

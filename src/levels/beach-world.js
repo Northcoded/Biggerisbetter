@@ -65,7 +65,7 @@ export function createWorld(scene, L, renderer) {
     inst(g, list, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 })); }
 
   // Particles
-  const N = 560, pts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ emissive: 0x332211 }), N), ps = Array.from({ length: N }, () => ({ life: 0 }));
+  const N = PHONE ? 700 : 1100, pts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ emissive: 0x332211 }), N), ps = Array.from({ length: N }, () => ({ life: 0 }));
   pts.frustumCulled = false; scene.add(pts); let pi = 0; const m = new THREE.Matrix4(), col = new THREE.Color(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), psv = new THREE.Vector3();
   for (let i = 0; i < N; i++) { pts.setMatrixAt(i, m.makeScale(0, 0, 0)); pts.setColorAt(i, col.set(0xffffff)); }
   function puff(x, y, z, n, size, power, colors) {
@@ -73,6 +73,9 @@ export function createWorld(scene, L, renderer) {
     while (n-- > 0) { const p = ps[pi], t = Math.random() * 6.28, s = Math.random() * power; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(t) * s; p.vz = Math.sin(t) * s; p.vy = power * (0.5 + Math.random()); p.g = 9; p.drag = 0; p.s = size * 0.3 * (0.5 + Math.random()); p.life = p.max = 0.5 + Math.random() * 0.5; pts.setColorAt(pi, col.set(colors[Math.random() * colors.length | 0])); pi = (pi + 1) % N; }
     pts.instanceColor.needsUpdate = true;
   }
+  // One clod of sand with somewhere to be.
+  const GRAIN = [0xf0d8b0, 0xe3c7a0, 0xf6e3bd].map(c => new THREE.Color(c));
+  function spray(x, y, z, vx, vy, vz, size) { const p = ps[pi]; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.g = 13; p.drag = 0; p.s = size * (0.6 + Math.random() * 0.9); p.life = p.max = 0.7 + Math.random() * 0.5; pts.setColorAt(pi, GRAIN[Math.random() * 3 | 0]); pi = (pi + 1) % N; pts.instanceColor.needsUpdate = true; }
   // Slow, hanging clouds (dust, smoke, steam) and firework bursts.
   const SM = 170, sg = new THREE.InstancedBufferGeometry(), sq = new THREE.PlaneGeometry(1, 1); sg.index = sq.index; sg.setAttribute('position', sq.attributes.position); const sa = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4), sc2 = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4); sg.setAttribute('at', sa); sg.setAttribute('tint', sc2);
   const smoke = Array.from({ length: SM }, () => ({ life: 0 })); let si = 0;
@@ -92,7 +95,7 @@ export function createWorld(scene, L, renderer) {
   function update(dt, x, z, r, cam) {
     time.value += dt; ground.upload();
     let activeParticles=false;
-    for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; activeParticles=true; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt; pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
+    for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; activeParticles=true; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; { const f = p.z < L.sea + 2 ? ground.height(p.x, p.z) + p.s * 0.3 : 0.02; if (p.y < f) { p.y = f; p.vx *= 0.7; p.vz *= 0.7; p.vy = 0; } } pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
     pts.visible=activeParticles; if(activeParticles)pts.instanceMatrix.needsUpdate = true;
     { let activeSmoke=false; for (let i = 0; i < SM; i++) { const p = smoke[i]; if (p.life <= 0) { sa.setW(i, 0); continue; } activeSmoke=true; p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, dr = 1 - 1.3 * dt; p.vx *= dr; p.vz *= dr; p.x += (p.vx + 0.5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; sa.setXYZW(i, p.x, p.y, p.z, p.s * (0.45 + k * 1.3)); sc2.setXYZW(i, p.r, p.g, p.b, 0.42 * Math.min(1, k * 6) * (1 - k)); } soft.visible=activeSmoke; if(activeSmoke)sa.needsUpdate = sc2.needsUpdate = true; }
     const e = 9 + r * 13, sh = sun.shadow.camera;
@@ -107,5 +110,5 @@ export function createWorld(scene, L, renderer) {
     sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
     sun.shadow.needsUpdate=true;
   }
-  return { update, ground, puff, cloud, burst, setQuality };
+  return { spray, update, ground, puff, cloud, burst, setQuality };
 }

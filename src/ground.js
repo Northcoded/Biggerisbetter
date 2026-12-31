@@ -6,12 +6,12 @@ const CELL = 0.1, NX = 1024, NZ = 512, TILE = 64, X0 = -NX * CELL / 2, Z0 = -31.
 const REPOSE = 0.062; // steepest step between neighbouring cells: about 32 degrees, like dry sand
 
 export function createGround(scene, renderer, L, time) {
-  const H = new Float32Array(NX * NZ), half = new Uint16Array(NX * NZ), dirty = new Set();
+  const H = new Float32Array(NX * NZ), half = new Uint16Array(NX * NZ), dirty = new Set(), dug = new Set(), loose = new Map();
   const tex = new THREE.DataTexture(half, NX, NZ, THREE.RedFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 2; tex.needsUpdate = true;
   const tileData = new Uint16Array(TILE * TILE), tile = new THREE.DataTexture(tileData, TILE, TILE, THREE.RedFormat, THREE.HalfFloatType); tile.unpackAlignment = 2;
   const cx = x => (x - X0) / CELL - 0.5, cz = z => (z - Z0) / CELL - 0.5;
   const clampI = (v, n) => (v < 1 ? 1 : v > n - 2 ? n - 2 : v);
-  const touch = (i0, j0, i1, j1) => { for (let b = Math.floor(j0 / TILE); b <= Math.floor(j1 / TILE); b++) for (let a = Math.floor(i0 / TILE); a <= Math.floor(i1 / TILE); a++) if (a >= 0 && b >= 0 && a < TX && b < TZ) dirty.add(b * TX + a); };
+  const touch = (i0, j0, i1, j1) => { for (let b = Math.floor(j0 / TILE); b <= Math.floor(j1 / TILE); b++) for (let a = Math.floor(i0 / TILE); a <= Math.floor(i1 / TILE); a++) if (a >= 0 && b >= 0 && a < TX && b < TZ) { dirty.add(b * TX + a); dug.add(b * TX + a); } };
   const box = (x, z, R) => [clampI(Math.floor(cx(x - R)), NX), clampI(Math.floor(cz(z - R)), NZ), clampI(Math.ceil(cx(x + R)), NX), clampI(Math.ceil(cz(z + R)), NZ)];
 
   function height(x, z) {
@@ -22,6 +22,13 @@ export function createGround(scene, renderer, L, time) {
   function slump(i0, j0, i1, j1) {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * NX + i; for (const o of [1, NX]) { const d = H[k] - H[k + o]; if (d > REPOSE) { const m = (d - REPOSE) * 0.3; H[k] -= m; H[k + o] += m; } else if (d < -REPOSE) { const m = (-d - REPOSE) * 0.3; H[k] += m; H[k + o] -= m; } } }
   }
+  // Banks go on crumbling for a while after whatever disturbed them has gone.
+  const stir = (i0, j0, i1, j1) => { for (let b = j0 >> 5; b <= j1 >> 5; b++) for (let a = i0 >> 5; a <= i1 >> 5; a++) loose.set(b * (NX >> 5) + a, 1.6); };
+  function crumble(dt) {
+    let n = 0; for (const [t, left] of loose) { if (n++ > (PHONE ? 10 : 24)) break; const a = (t % (NX >> 5)) << 5, b = Math.floor(t / (NX >> 5)) << 5, i0 = Math.max(1, a), j0 = Math.max(1, b), i1 = Math.min(NX - 2, a + 31), j1 = Math.min(NZ - 2, b + 31); let moved = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * NX + i, h = H[k]; if (h === 0 && H[k + 1] === 0 && H[k + NX] === 0) continue; for (const o of [1, NX, NX + 1, NX - 1]) { const d = h - H[k + o], lim = (o === 1 || o === NX ? 0.052 : 0.074); if (d > lim) { const m = (d - lim) * 0.13; H[k] -= m; H[k + o] += m; moved += m; } else if (d < -lim) { const m = (-d - lim) * 0.13; H[k] += m; H[k + o] -= m; moved += m; } } }
+      loose.delete(t); if (moved > 0.0015) { touch(i0 - 1, j0, i1 + 1, j1 + 1); if (left > dt) loose.set(t, left - dt); } }
+  }
   // Press a sphere of radius r, with its lowest point at height y0, into the ground. (vx, vz) throws more of the spoil forwards.
   function press(x, z, r, y0, vx = 0, vz = 0) {
     const a = Math.sqrt(Math.max(0.0001, 2 * r * Math.max(0.01, 0.12 - y0))), rim = a * 1.7 + 0.15, [i0, j0, i1, j1] = box(x, z, rim); let moved = 0;
@@ -29,14 +36,16 @@ export function createGround(scene, renderer, L, time) {
     if (moved < 1e-5) return 0;
     const at = Math.sqrt(2 * r * Math.max(0.005, -y0)), sp = Math.hypot(vx, vz) || 1; let sum = 0; const w = (dx, dz) => { const d = Math.hypot(dx, dz); if (d < at * 0.92 || d > rim) return 0; const t = (d - at * 0.92) / (rim - at * 0.92), f = (dx * vx + dz * vz) / (d * sp); return (1 - t) * (1 - t) * (0.55 + 0.45 * Math.min(1, t * 8)) * (f < -0.3 ? 0.15 : 1 + 0.35 * f); };
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) sum += w(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z);
-    if (sum > 0) { const each = moved * 1.0 / sum, cap = r * 0.26 + 0.06; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = w(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z); if (q) { const k = j * NX + i; H[k] = Math.min(cap, H[k] + each * q); } } }
-    slump(i0, j0, i1, j1); touch(i0, j0, i1 + 1, j1 + 1); return moved;
+    if (sum > 0) { const each = moved * 1.0 / sum, cap = r * 0.34 + 0.08; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = w(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z); if (q) { const k = j * NX + i; H[k] = Math.min(cap, H[k] + each * q); } } }
+    slump(i0, j0, i1, j1); touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1); return moved;
   }
   // A quick bowl-shaped dent with a raised lip: footprints, landing bricks, a whole roof.
   function dent(x, z, R, depth) {
     const [i0, j0, i1, j1] = box(x, z, R * 1.6 + CELL); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z) / R; if (d > 1.6) continue; const k = j * NX + i; H[k] = Math.max(-0.75, H[k] + (d < 1 ? -depth * (1 - d * d) : depth * 0.32 * Math.sin((d - 1) / 0.6 * Math.PI))); }
-    slump(i0, j0, i1, j1); touch(i0, j0, i1 + 1, j1 + 1);
+    slump(i0, j0, i1, j1); touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1);
   }
+  // Tip a heap of sand onto the beach. It slumps to its own angle.
+  function heap(x, z, R, h) { const [i0, j0, i1, j1] = box(x, z, R); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z) / R; if (d < 1) H[j * NX + i] += h * (1 - d * d) * (0.8 + Math.random() * 0.4); } touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1); }
 
   // Ripples from heavy landings, travelling outwards.
   const waves = Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)), info = Array.from({ length: 3 }, () => new THREE.Vector4(1, 1, 1, 0)); let wi = 0;
@@ -82,16 +91,16 @@ export function createGround(scene, renderer, L, time) {
   let sweep = 0;
   let bx = 0, bz = 0;
   function update(dt, x = 0, z = 0) {
-    bx = x; bz = z;
+    bx = x; bz = z; crumble(dt);
     for (let i = 0; i < 3; i++) if (waves[i].w > 0) { waves[i].z += dt; if (waves[i].z * info[i].x > info[i].y) waves[i].w = 0; }
     // The tide slowly smooths what it reaches, one strip at a time: a few seconds in the surf, much longer up the beach.
     const w = 32, i0 = sweep * w, jt = Math.floor(cz(L.sea - 4)); sweep = (sweep + 1) % (NX / w); let any = false; for (let j = jt; j < NZ; j++) { const z = Z0 + (j + 0.5) * CELL, k0 = 1 - 0.006 - 0.07 * THREE.MathUtils.smoothstep(z, L.sea - 1.5, L.sea + 3); for (let i = i0; i < i0 + w; i++) { const k = j * NX + i; if (H[k] > 0.002 || H[k] < -0.002) { H[k] *= k0; any = true; } else H[k] = 0; } }
     if (any) touch(i0, jt, i0 + w - 1, NZ - 1); flood(dt);
   }
   const src = new THREE.Box2(new THREE.Vector2(0, 0), new THREE.Vector2(TILE, TILE)), dst = new THREE.Vector2();
-  function upload() { let n = 0; for (const t of dirty) { if (n++ > 4) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
+  function upload() { let n = 0; for (const t of dirty) { if (n++ > 6) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
   renderer.initTexture(tex);
-  return { waterAt, height, press, dent, ripple, update, upload, waves, info };
+  return { x0: X0, z0: Z0, dug, floor: (x, z) => height(x, z) + bed(z), heap, waterAt, height, press, dent, ripple, update, upload, waves, info };
 }
 
 function material(L, time, tex, waves, info, tW) {

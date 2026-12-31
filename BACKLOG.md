@@ -6,10 +6,11 @@ Ideas parked for later. The beach stays the reference playground for all engine 
 
 - **Character AI:** Independent activities, relationships, group reactions, escape attempts and emergent comedy.
 - **Destruction:** Material-aware structural failure, heavier debris, more convincing collapse and wider physical chain reactions.
+- **Power-ups:** Magnet, energy drink, sticky toffee, firework launch and dodgy prawn, about 8 seconds each.
+- **Almost big enough:** Things just out of reach wobble and glow. Fever mode for long chains. Rare golden objects. Collection book, instant replay and a daily beach.
 - **Replayability:** Hidden objectives, alternate routes, collectible discoveries and different scene outcomes.
 - **Cinematography:** Automatic comedy replays, slow-motion highlights and optional photo mode.
 - **Audio:** Spatial sound, material-specific impacts, richer crowd reactions and expressive character voices.
-- **Physics polish:** Full 3D contact shapes, angular inertia, persistent tipped orientations and brick/prop interactions, if profiling supports them.
 - **Performance:** Collect real desktop and phone GPU reports using the new `?benchmark=1` mode; tune terrain budgets and render interpolation from measurements. Software-rendered results are not representative.
 - **Architecture:** Add a second level using the level contract; generalize remaining terrain, animal, and building assumptions as required.
 - **Havoc integration:** Evaluate shared material rules, structural support, terrain reactions and reusable physics algorithms without forcing its 2D renderer into this game.

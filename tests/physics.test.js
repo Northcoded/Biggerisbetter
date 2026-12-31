@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClock } from '../src/engine/clock.js';
 import { SpatialGrid } from '../src/engine/spatial.js';
-import { addLoad, driveResponse, ballMass, collideBall, collideProps, slide, pickupKick } from '../src/engine/physics.js';
+import { addLoad, driveResponse, ballMass, starterAssist, pickupRange, growthMultiplier } from '../src/engine/physics.js';
+import { createBodies, ready } from '../src/engine/bodies.js';
 
 const prop = (x=0,z=0,long=0.5) => ({ x,z,y:0.25,hy:0.25,foot:0.4,long,thin:0.2,st:'idle',vx:0,vz:0,vy:0 });
 test('fixed clock produces the same tick count at 30, 60, 144 Hz', () => {
@@ -23,33 +24,6 @@ test('grid handles negative coordinates, big objects, deduplication and relocati
   g.rebuild([a,b,c]); assert.deepEqual(new Set(g.query(-3,-3,2)),new Set([a,b]));
   a.x=100; g.rebuild([a,b,c]); assert.equal(g.query(-3,-3,2).length,1);
 });
-test('impulse conserves horizontal momentum for a movable prop and creates tumble', () => {
-  const ball={x:0,z:0,r:0.7,vx:5,vz:0}, e=prop(1,0);
-  const m=ballMass(ball), mass=e.long**2*e.thin;
-  collideBall(ball,e,1,0,0.1,true);
-  assert.ok(Math.abs(m*ball.vx+mass*e.vx-m*5)<1e-8);
-  assert.equal(e.st,'fall'); assert.ok(e.vy>0 && e.tum>0);
-});
-test('fixed obstacles bounce the ball without moving', () => {
-  const b={x:0,z:0,r:1,vx:4,vz:0}, e=prop(1);
-  collideBall(b,e,1,0,0.4,false); assert.ok(b.vx<0); assert.equal(e.x,1);
-});
-test('collision transfers momentum through a chain of props', () => {
-  const a=prop(),b=prop(0.55),c=prop(1.1);
-  a.vx=6; a.st='slide'; assert.ok(collideProps(a,b)); assert.ok(b.vx>0);
-  assert.ok(collideProps(b,c)); assert.equal(c.st,'fall'); assert.ok(c.vx>0);
-});
-test('slide decays and goes to rest', () => {
-  const e=prop(); e.st='slide'; e.vx=4; e.tum=5; e.spin=2;
-  for(let i=0;i<180 && e.st==='slide';i++) slide(e,1/60);
-  assert.equal(e.st,'idle'); assert.ok(e.x>0.5 && e.x<2);
-});
-test('fast collection has one kick and short delay; slow collection remains immediate', () => {
-  const ball={r:1,vx:4,vz:0}, e=prop();
-  assert.equal(pickupKick(ball,e,1,0),true); assert.ok(e.pickupDelay>0);
-  assert.equal(pickupKick(ball,e,1,0),false);
-  ball.vx=0; assert.equal(pickupKick(ball,prop(),1,0),false);
-});
 test('attached mass slows ball, and symmetric loads cancel centre-of-mass moment', () => {
   const b={r:0.5,vx:5,vz:0}; const e={...prop(),dir:{x:1,y:0,z:0}};
   addLoad(b,e,0.5); assert.ok(b.vx<5 && driveResponse(b)<1 && b.loadMoment.x>0);
@@ -63,17 +37,10 @@ test('incremental grid removes hidden objects and tracks moving bounds', () => {
   g.update(e,false); assert.equal(g.query(80,0,2).length,0);
 });
 
-import { starterAssist, pickupRange, growthMultiplier, glanceObstacle } from '../src/engine/physics.js';
 test('starter help tapers out without changing later progression',()=>{
   assert.ok(pickupRange(0.3)>0.3*1.45);
   assert.equal(starterAssist(0.8),0);assert.equal(growthMultiplier(0.8),1);
   assert.ok(growthMultiplier(0.3)>growthMultiplier(0.6));
-  assert.equal(pickupKick({r:0.3,vx:6,vz:0},prop(0,0,0.1),1,0),false);
-});
-test('early head-on contact gives a lateral escape only while steering',()=>{
-  const b={r:.3,vx:0,vz:0}; glanceObstacle(b,1,0,0,0,1/60);assert.equal(b.vz,0);
-  glanceObstacle(b,1,0,1,0,1/60);assert.ok(b.vz>0);assert.equal(b.vx,0);
-  const big={r:1,vx:0,vz:0};glanceObstacle(big,1,0,1,0,1/60);assert.equal(big.vz,0);
 });
 test('dense buckets and overflow buckets both track movement and removal',()=>{
   const g=new SpatialGrid(4),e={...prop(127,0),foot:8};
@@ -89,4 +56,23 @@ test('cached full sync handles replaced entries, motion, and explicit removal', 
   grid.remove(a);grid.sync(list);assert.deepEqual(grid.query(10,0,.5),[a]);
   const c={x:-3,z:0,foot:.2};list[0]=c;grid.remove(a);grid.sync(list);
   assert.deepEqual(grid.query(-3,0,.5),[c]);assert.deepEqual(grid.query(10,0,.5),[]);
+});
+
+// ---- The shared world
+const flat = () => ({ x0: -51.2, z0: -31.6, dug: new Set(), floor: () => 0, waterAt: () => 0 }), level = { half: 45, gap: 7, wall: -30, near: 27, sea: 16 };
+const person = (x, z) => ({ person: true, x, z, y: 0.8, hy: 0.8, foot: 0.3, long: 0.8, thin: 0.2, need: 0.6, q: { x: 0, y: 0, z: 0, w: 1, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } } });
+const brick = (x, y, z) => ({ brick: true, x, z, y, foot: 0.3, long: 0.31, thin: 0.15, need: 9, q: { x: 0, y: 0, z: 0, w: 1, set(x, y, z, w) { Object.assign(this, { x, y, z, w }); } } });
+const run = (w, ball, n, hit = () => {}) => { for (let i = 0; i < n; i++) { const from = { x: ball.x, y: ball.y, z: ball.z }; ball.x += ball.vx / 60; ball.z += ball.vz / 60; const o = w.step(1 / 60, ball, from, 1, [], hit); ball.x = o.x; ball.z = o.z; w.read(1 / 60, i / 60, () => {}); } };
+await ready();
+test('bricks stack, and the pile stays up', () => {
+  const w = createBodies({ L: level, sand: flat(), huts: [] }), bs = [0, 1, 2, 3].map(i => brick(0, 0.16 + i * 0.31, 0)); bs.forEach(b => w.add(b)); run(w, { x: 20, y: 0.3, z: 0, r: 0.3, vx: 0, vz: 0 }, 180);
+  assert.ok(bs[3].y > 1 && bs[3].y < 1.15, 'top brick at ' + bs[3].y);
+});
+test('the ball knocks a pile over and is slowed by it', () => {
+  const w = createBodies({ L: level, sand: flat(), huts: [] }), bs = [0, 1, 2, 3].map(i => brick(0, 0.16 + i * 0.31, 0)); bs.forEach(b => w.add(b)); let hits = 0; run(w, { x: -2, y: 0.5, z: 0, r: 0.5, vx: 5, vz: 0 }, 90, () => hits++);
+  assert.ok(bs[3].y < 0.8 && hits > 0); assert.ok(bs.some(b => b.x > 0.5));
+});
+test('a person can be bowled over and led again', () => {
+  const w = createBodies({ L: level, sand: flat(), huts: [] }), e = person(0, 0); w.add(e, 'led'); w.free(e, { x: 4, y: 2, z: 0 }, { x: 0, y: 0, z: -4 }); run(w, { x: 20, y: 0.3, z: 0, r: 0.3, vx: 0, vz: 0 }, 120);
+  assert.ok(e.x > 0.8 && e.y < 0.6, `${e.x} ${e.y}`); w.lead(e); assert.equal(e.mode2, 'led');
 });
