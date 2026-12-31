@@ -12,6 +12,7 @@ import { createClock } from './clock.js';
 import { SpatialGrid } from './spatial.js';
 import { addLoad, ballMass, driveResponse, loadOffset, starterAssist, pickupRange, growthMultiplier } from './physics.js';
 import { createBodies, hasBody, ROOTS } from './bodies.js';
+import { createShow, createFace, CHAOS } from './show.js';
 import { createPowers, mouthful, POWERS } from './powers.js';
 import { FEVER_TIME, feverAt, digest, chainWindow, chainWorth, nearlyBig } from './rewards.js';
 import { createVinyl, vinyl } from '../vinyl.js';
@@ -172,6 +173,51 @@ const powers = createPowers({ scene, L, free: (x, z) => !bricks.huts.some(H => M
   onEnd() { sfx.cool(); },
   burp(n) { const r = ball.r; sfx.burp(n); ball.pulseV += 3.5; shake = Math.max(shake, 0.25); say({ x: ball.x, y: ball.y + r * 0.6, z: ball.z, st: 'burp' }, ['BURP', 'Buuurp', 'Pardon', 'BRAAAP'][n - 1], 0.9); world.cloud(ball.x, r, ball.z, 12, 0.22 + r * 0.25, 3 + r * 3, [0xc9e88a, 0xe4f5b5], 0.5); if (rules.onGround(ball)) sand.ripple(ball.x, ball.z, Math.min(0.9, 0.12 + r * 0.2), 9 + r * 3, r * 6 + 3); blast(ball.x, ball.z, r * 5 + 3, 4.6 + r * 0.6, 0.75); },
 });
+// ---------- Surprises
+const face = createFace(scene), faceAt = new THREE.Vector3(), swirlList = [];
+const show = createShow({ scene, world, sand, L, ball, camera, blast, knock, release, sfx, shake: v => { shake = Math.max(shake, v); }, ducks: ents.filter(e => e.type === 'ducky'),
+  alarm() { let n = 0; for (const e of grid.query(ball.x, ball.z, 14 + ball.r * 6, swirlList)) if (e.person && /idle|lie/.test(e.st) && n < 2) { n++; say(e, pick(TIDE), 2.2); } },
+  swirl(x, z, R, power, top, dt) { for (const e of grid.query(x, z, R, swirlList)) { if (!e.b || e.isGate || e.st === 'stuck') continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / (R + 0.5)); if (k <= 0) continue; if (e.mode2 !== 'free') { const root = ROOTS[e.type]; if (root === Infinity || (root && root > power * k * 0.6)) { e.wob = 1; e.wt = 0; e.dirty = true; continue; } if (k > 0.25) knock(e, -dz / d * 3, 3, dx / d * 3, 2); continue; } const f = 1 / Math.max(1, Math.sqrt(e.m)), a = power * dt * f * (0.5 + k); bodies.shove(e, (-dz / d * 1.5 - dx / d * 0.9) * a, (e.y < top ? 2.1 : 0.4) * a, (dx / d * 1.5 - dz / d * 0.9) * a, 0.6); } },
+  onChaos(on) { document.body.classList.toggle('chaos', on); banner(on ? 'Chaos minute!' : 'And breathe'); if (!on) { sfx.fanfare(); for (let i = 0; i < 4; i++) world.burst(ball.x + (i - 1.5) * (2 + ball.r), 3 + ball.r * 2, ball.z - 2, 0.05 + ball.r * 0.02, 5 + ball.r * 2, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5][i]); } } });
+const TIDE = ['Is it meant to do that?', 'Every single year.', 'My sandwiches!', 'I left my phone down there.', 'It’s only a paddle.', 'Save the crisps!'], AFLOAT = ['Mmm. Lovely.', 'Zzz', 'Five more minutes.', 'Best holiday yet.'];
+// ---------- What the water does to everyone it reaches
+let tideT = 0; const tideOut = [];
+function tide(dt) {
+  if ((tideT -= dt) > 0) return; const T = 0.1; tideT = T; const w = sand.water;
+  for (const e of ents) {
+    if (/stuck|hidden|roof|perch|topple|swim|hang/.test(e.st) || e.z > L.sea + 1 || e.hutted) { if (e.afloat && e.st === 'stuck') e.afloat = 0; continue; } const d = w.at(e.x, e.z); if (d < 0.03 && !e.afloat && !(e.soak > 0) && !(e.wet > 0)) continue; const f = w.flow(e.x, e.z), sp = Math.hypot(f.x, f.z); e.soak = d > 0.09 ? 1.2 : (e.soak || 0) - T;
+    if (e.burn > 0 && d > 0.1) { douse(e); sfx.steam(); world.cloud(e.x, 0.5, e.z, 4, 0.3, 1.5, [0xffffff, 0xe8eef0]); }
+    if (e.type === 'castle') { if (d > 0.07 && e.st === 'idle') crumbled.add(e); continue; }
+    if (e.person) {
+      if (e.st === 'buried') { if (d > 0.05 && Math.random() < 0.04) say(e, 'Glub.', 1.2); continue; }
+      if (e.st === 'lie' || e.afloat) { if (e.afloat === undefined) { e.afloat = Math.random() < 0.65 ? 1 : 0; if (e.afloat) { if (Math.random() < 0.4) say(e, pick(AFLOAT), 2.4); } else { e.st = 'flee'; e.pose = null; e.y = e.hy; if (!e.b) bodies.add(e, 'led'); sfx.eek(e.pitch / 300); } } continue; }
+      if (d > 0.24 && sp > 1.1 && e.st !== 'tumble' && Math.random() < 0.35) { knock(e, f.x * 1.1, 1.4 + sp * 0.3, f.z * 1.1, 1.6); continue; }
+      if (d > 0.09 && e.st === 'idle' && e.hut === undefined) { e.st = 'flee'; e.pose = null; e.y = e.hy; e.wob = 1; e.wt = 0; if (!e.b) bodies.add(e, 'led'); if (Math.random() < 0.5) sfx.eek(e.pitch / 300); if (Math.random() < 0.12) say(e, pick(TIDE), 1.8); }
+      continue;
+    }
+    const root = ROOTS[e.type]; if (e.b && e.mode2 === 'rooted') { if (d > 0.1) { e.wob = Math.max(e.wob, 0.35); e.dirty = true; } if (root < 1.5 && d > 0.16 && sp > 1 && Math.random() < 0.12 * sp / root * 0.3) knock(e, f.x, 0.8, f.z, 0.8); }
+    else if (e.b && e.mode2 === 'free') { if (e.b.isSleeping() && (sp > 0.25 && d > 0.04 || e.wet > 0) && bodies.seen(e.x - ball.x, e.z - ball.z)) { e.wet = 0; e.b.wakeUp(); } }
+    else if (e.dog) { if (d > 0.08) { e.bolt = 0.6; e.mode = null; if (Math.random() < 0.1) sfx.bark(); } }
+  }
+}
+// Whatever has no body of its own (towels, shells, people asleep) simply drifts.
+function drift(e, dt) {
+  const d = sand.water.at(e.x, e.z); if (d > 0.03) { const f = sand.water.flow(e.x, e.z), k = Math.min(1, d * 6); e.x += f.x * k * dt * 0.85; e.z += f.z * k * dt * 0.85; e.yaw += (f.x * 0.5 - f.z * 0.3) * k * dt * 0.5; e.dirty = true; } e.up = (e.up || 0) + ((d > 0.03 ? d + Math.sin(clock * 2.6 + e.phase) * 0.03 : 0) - (e.up || 0)) * Math.min(1, dt * 5);
+}
+// ---------- Poking: anyone with a finger can fling things at the ball
+const pokeV = new THREE.Vector3(), pokeRay = new THREE.Raycaster(), flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function poke(p) {
+  let hit = null, bd = 1e9; const px = innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
+  for (const e of grid.query(ball.x, ball.z, 18 + ball.r * 12, swirlList)) { if (/stuck|hidden|perch|topple|hang/.test(e.st) || e.isGate || (!e.mesh && !e.person && !e.dog)) continue; pokeV.set(e.x, e.y + (e.gy || 0), e.z); const D = camera.position.distanceTo(pokeV); pokeV.project(camera); if (pokeV.z > 1) continue; const d = Math.hypot((pokeV.x * 0.5 + 0.5) * innerWidth - p.x, (-pokeV.y * 0.5 + 0.5) * innerHeight - p.y) - Math.min(70, e.long * 0.7 * px / D); if (d < 24 && d < bd) { bd = d; hit = e; } }
+  if (!hit && p.tap) return false; const dot = document.createElement('i'); dot.className = 'poke'; dot.style.left = p.x + 'px'; dot.style.top = p.y + 'px'; document.body.append(dot); setTimeout(() => dot.remove(), 500);
+  pokeRay.setFromCamera(pokeV.set(p.x / innerWidth * 2 - 1, 1 - p.y / innerHeight * 2, 0), camera); const g = pokeRay.ray.intersectPlane(flat, new THREE.Vector3());
+  if (!hit) { if (g && g.z > L.wall && g.distanceTo(ball) < 60) { const r = 0.4 + ball.r * 0.25; if (sand.waterAt(g.x, g.z) > 0.03 || g.z > L.sea) { sfx.splash(0.4); world.puff(g.x, 0.1, g.z, 10, 0.06 + r * 0.05, 3, [0xffffff, 0xbdf3ee]); } else { sfx.crunch(0.5); sand.dent(g.x, g.z, r, r * 0.22); world.puff(g.x, 0.1, g.z, 6, 0.05 + r * 0.05, 2.4, [0xf0d8b0, 0xe3c7a0]); } blast(g.x, g.z, r * 2.5 + 0.8, 3); for (const H of bricks.huts) if (Math.abs(g.x - H.x) < H.w / 2 + 0.6 && Math.abs(g.z - H.z) < H.d / 2 + 0.8) bricks.punch(g.x, 0.8, g.z, 1, 0, -2); } return true; }
+  tally['Things poked'] = (tally['Things poked'] || 0) + 1; world.burst(hit.x, hit.y + hit.hy + 0.1, hit.z, 0.03 + hit.long * 0.03, 2.4 + hit.long, pick([0xffc21f, 0xff6ad5, 0x35d0ff])); if (hit.dog) sfx.bark(); else if (hit.T?.mover === 'gull') sfx.squawk(); else if (/duck/.test(hit.type)) sfx.squeak(); else sfx.boing(1.5 / (0.7 + hit.long));
+  if (hit.type === 'castle') { crumbled.add(hit); return true; } if (hit.T?.boom) { ignite(hit); return true; }
+  const dx = ball.x + ball.vx * 0.7 - hit.x, dz = ball.z + ball.vz * 0.7 - hit.z, d = Math.hypot(dx, dz) || 1, heavy = 1 / Math.max(1, Math.sqrt((hit.m || 0.2) * 0.7)), t = 0.55 + d * 0.035, k = Math.min(1, 16 / d) * heavy / t; if (ROOTS[hit.type] > 5) { hit.wob = 1; hit.wt = 0; hit.dirty = true; return true; }
+  if (hit.st === 'buried') { hit.scared = true; say(hit, 'Oi!', 1); return true; } if (hit.st === 'swim') { sfx.splash(0.5); hit.wob = 1; hit.wt = 0; return true; } if (hit.person) sfx.voice(hit.pitch * 1.3, 0.95, false);
+  if (hit.solid || hit.person || hit.dog || hit.T?.mover) knock(hit, dx * k, (7.5 * t + 0.6) * Math.sqrt(heavy), dz * k, 4, true); else if (hit.st === 'idle') { hit.base = 'idle'; hit.st = 'fall'; hit.vy = 6; hit.vx = dx * k; hit.vz = dz * k; hit.tum = 8; hit.dirty = true; } return true;
+}
 // ---------- Nearly big enough: the next things on the menu shimmer and fidget, so there is always one more to go for.
 let near = [], nearT = 0, target = null;
 function unlight(e) { e.near = 0; e.dirty = true; if (e.st !== 'hidden') recolour(e); }
@@ -267,6 +313,7 @@ function take(e) {
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
   if (e.T === PROPS.towel) clothOn(e);
+  face.bite(0.5 + Math.min(1, e.long / ball.r)); if (/duck/.test(e.type || '')) sfx.squeak(0.8 + Math.random() * 0.6); else if (e.dog) sfx.bark(); else if (e.T?.mover === 'gull') sfx.squawk(); else if (e.type === 'boots' || e.type === 'loo') sfx.fart();
   if (e.towels) for (const t of e.towels) if (t.st === 'hang') take(t);
   if (e.eternal) toast('Now it’s on fire'); else if (ballHot && e.T?.mat && Math.random() < 0.3) ignite(e);
   if (e.T?.boom) ignite(e);
@@ -288,7 +335,7 @@ dissolve(mat); dissolve(bricks.material);
 
 // ---------- Ball movement
 // The big finish: it creaks, it leans, it goes. In slow motion.
-let slowmo = 0;
+let slowmo = 0, hopNext = false;
 
 function moveBall(dt) {
   const from = { x: ball.x, y: ball.y, z: ball.z };
@@ -298,8 +345,8 @@ function moveBall(dt) {
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
   if (rules.isWet(ball) && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = rules.isWet(ball);
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
-  if (i.hop && playing && !ball.air) { ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)) * (0.8 + 0.2 * response); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
-  i.hop = false;
+  if ((i.hop || hopNext) && playing && !ball.air) { hopNext = false; ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)) * (0.8 + 0.2 * response); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
+  i.hop = false; if (i.pokes?.length) { for (const p of i.pokes) if (state === 'play' && !poke(p) && playing && !ball.air) hopNext = true; i.pokes.length = 0; }
   const ox = ball.x, oz = ball.z; ball.x += ball.vx * dt; ball.z += ball.vz * dt;
   if (ball.air) { ball.vy -= 16 * dt; ball.y += ball.vy * dt; if (ball.y <= r + ball.gnd) { const hit = -ball.vy; ball.y = r + ball.gnd; ball.vy = 0; ball.air = false; slam(hit); } } else if (ball.y > r + ball.gnd + 0.03) { ball.vy -= 16 * dt; ball.y = Math.max(r + ball.gnd, ball.y + ball.vy * dt); } else { ball.y = r + ball.gnd; ball.vy = 0; }
   sinkIn(dt);
@@ -319,9 +366,9 @@ function moveBall(dt) {
 function sinkIn(dt) {
   const r = ball.r, sp = Math.hypot(ball.vx, ball.vz), dry = rules.onGround(ball, 2.4, 0.3); ball.punch = Math.max(0, ball.punch - dt * r * 1.5);
   if (!dry) { ball.gnd += -ball.gnd * Math.min(1, dt * 6); return; }
-  const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
+  const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.02) { const f = sand.water.flow(ball.x, ball.z), k = Math.min(1, pool / (r * 0.7)) * Math.min(1, dt * 3.2); ball.vx += (f.x - ball.vx) * k; ball.vz += (f.z - ball.vz) * k; if (sp > 0.8) sand.water.push(ball.x, ball.z, r * 0.9 + 0.2, ball.vx, ball.vz); } if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
   const h = sand.height(ball.x, ball.z), s = r * 0.5, gx = (sand.height(ball.x + s, ball.z) - sand.height(ball.x - s, ball.z)) / (2 * s), gz = (sand.height(ball.x, ball.z + s) - sand.height(ball.x, ball.z - s)) / (2 * s);
-  const want = Math.max(h - r * 0.17, -r * 0.24) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
+  const want = Math.max(h - r * 0.19 - 0.012, -r * 0.27 - 0.03) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
   if (ball.air) return;
   ball.vx -= gx * 5 * dt; ball.vz -= gz * 5 * dt;
   const moved = sand.press(ball.x, ball.z, r, ball.gnd, ball.vx, ball.vz); ball.dug = moved;
@@ -332,7 +379,7 @@ function sinkIn(dt) {
 function settle(e, dt, d) {
   const f = Math.max(0.12, Math.min(1.1, e.foot * 0.7)), a = sand.height(e.x + f, e.z), b = sand.height(e.x - f, e.z), c = sand.height(e.x, e.z + f), g = sand.height(e.x, e.z - f), k = Math.min(1, dt * 9);
   let wave = 0, wx = 0, wz = 0; for (let i = 0; i < 3; i++) { const w = sand.waves[i], n = sand.info[i]; if (w.w <= 0) continue; const dx = e.x - w.x, dz = e.z - w.y, D = Math.hypot(dx, dz) || 1, q = (D - w.z * n.x) / n.z, y = w.w * Math.exp(-q * q) * Math.max(0, 1 - D / n.y); wave += y; wx += -2 * q / n.z * y * dx / D; wz += -2 * q / n.z * y * dz / D; }
-  const y = (a + b + c + g) / 4, sx = (a - b) / (2 * f) + wx, sz = (c - g) / (2 * f) + wz, ty = y + wave, was = e.gy; e.gy += (ty - e.gy) * (wave > 0.01 ? Math.min(1, dt * 25) : k); e.gx += (sx - e.gx) * k; e.gz += (sz - e.gz) * k;
+  const y = (a + b + c + g) / 4 + (e.up || 0), sx = (a - b) / (2 * f) + wx, sz = (c - g) / (2 * f) + wz, ty = y + wave, was = e.gy; e.gy += (ty - e.gy) * (wave > 0.01 ? Math.min(1, dt * 25) : k); e.gx += (sx - e.gx) * k; e.gz += (sz - e.gz) * k;
   const steep = Math.hypot(e.gx, e.gz); if (steep > 0.2 && !e.person && !PLANTED.has(e.T) && e.long < 2.2) { e.x -= e.gx * dt * 3.2; e.z -= e.gz * dt * 3.2; e.yaw += dt * steep * 0.8; }
   if (Math.abs(e.gy - was) > 1e-4 || steep > 0.004) e.dirty = true;
 }
@@ -388,7 +435,7 @@ function moveEnts(dt) {
     if (e.st === 'stuck' || e.st === 'roof' || e.st === 'hidden' || e.st === 'topple' || e.st === 'perch') { grid.remove(e); continue; }
     if (e.b && e.mode2 === 'free') { // the shared world is in charge of it
       if (e.awake) { grid.update(e); e.wob = 0; }
-      if (e.st === 'tumble') { const calm = Math.hypot(e.vx, e.vy, e.vz) < 0.9; e.down += calm ? dt * 1.5 : dt * 0.35; if (e.down > 1 && e.z < L.sea + 1.5) getUp(e); else if (e.down > 2.2) getUp(e); }
+      if (e.st === 'tumble') { const calm = Math.hypot(e.vx, e.vy, e.vz) < 0.9; e.down += calm ? dt * 1.5 : dt * 0.35; if (e.down > 1 && e.z < L.sea + 1.5 && sand.waterAt(e.x, e.z) < 0.14) getUp(e); else if (e.z < L.sea + 1.5 && e.down > 2.2 && e.down < 9) e.st = 'tumble'; else if (e.down > 2.2) getUp(e); }
       continue;
     }
     if (e.rise > 0) { e.rise -= dt; }
@@ -413,13 +460,14 @@ function moveEnts(dt) {
     if (e.T === PROPS.roof) continue;
     if (e.y < e.hy * 1.6 + 0.4 && !e.sea && !e.rally && e.st !== 'swim' && e.st !== 'hang' && e.st !== 'buried' && !(e.hut !== undefined && e.T !== PROPS.shard && !e.person && bricks.huts[e.hut].left > 60)) { if (d < r * 6 + 8 || e.st === 'flee') settle(e, dt, d); }
     if (d > r * 9 + 24) { if (e.person) e.far = true; if(e.x!==oldX || e.z!==oldZ) grid.update(e); continue; } e.far = false;
+    if (e.st === 'lie' || (!e.b && !e.person && !e.dog && !e.sea && !e.rally && e.st === 'idle')) drift(e, dt); else if (e.up) e.up = 0;
     // Reactions
     const indoors = e.hut !== undefined && e.person && bricks.huts[e.hut].left > bricks.huts[e.hut].total * 0.7;
     if (e.person && e.st !== 'fall' && !indoors) {
       const scary = (r > 0.5 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
       if (e.st === 'buried') e.scared = scary;
       else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; if (!e.b && !e.wasSea) bodies.add(e, 'led'); e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
-      if (e.st === 'flee') { if (d > r * 3 + 9) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = Math.atan2(dx, dz) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
+      if (e.st === 'flee') { if (d > r * 3 + 9 && !(e.soak > 0)) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = (e.soak > 0 && d > r * 2 + 2 ? Math.PI : Math.atan2(dx, dz)) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' ? a : a + 1.57; if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
     if (e.dog && e.st === 'idle') dogLife(e, dt, d, dx, dz);
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
@@ -460,12 +508,12 @@ function inView(e) {
   return frustum.intersectsSphere(ballV) && e.long / camera.position.distanceTo(ballV.center) > 0.0045;
 }
 function updateAttachments(dt) {
-  const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift; let low = 0;
+  const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift; let low = 0, prints = 0;
   for (const e of stuck) {
       const fit = Math.min(1, r * 0.85 / e.long); e.fit += (fit - e.fit) * Math.min(1, dt * 7); // giant things squash to fit until you outgrow them
       const want = r + e.thin * e.fit * 0.55; e.d += (want - e.d) * Math.min(1, dt * 22);
       v1.copy(e.dir).applyQuaternion(ball.q).multiplyScalar(e.d); e.x = ball.x + v1.x; e.y = cy + v1.y; e.z = ball.z + v1.z; e.q.copy(ball.q).multiply(e.lq);
-      if (e.long > r * 0.3) low = Math.max(low, -(e.y - e.thin));
+      if (e.long > r * 0.3) low = Math.max(low, -(e.y - e.thin)); if (e.y < r * 0.3 && !ball.air && e.long > r * 0.22 && prints < 3 && (e.printed = (e.printed || 0) - dt) <= 0 && Math.hypot(ball.vx, ball.vz) > 0.6 && rules.onGround(ball)) { e.printed = 0.13; prints++; sand.dent(e.x, e.z, Math.max(0.13, Math.min(r * 0.5, e.long * e.fit * 0.4)), 0.025 + r * 0.035); }
       if (e.person && (e.next -= dt) <= 0 && state === 'play') { // Muffled underneath, clear on top.
         const up = THREE.MathUtils.clamp((e.y - cy) / r * 0.5 + 0.5, 0, 1); e.next = 4 + Math.random() * 7;
         sfx.voice(e.pitch * (1 + up * 0.3), up, true); if (up < 0.45 && Math.random() < 0.12) say(e, pick(MUFFLED)); }
@@ -512,7 +560,7 @@ function writeEnts(dt) {
 // ---------- Camera and HUD
 const look = new THREE.Vector3(ball.x, ball.r, ball.z), camAt = new THREE.Vector3(); let zoom = 1.3, zoomV = 0, cine = 0;
 function placeCam(dt) {
-  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.35 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8;
+  const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.08 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8;
   // A heavy, damped pull-back: it eases in, drifts out over a couple of seconds and eases to a stop.
   for (let n = 0; n < 3; n++) { zoomV += ((hold - zoom) * 3.6 - zoomV * 3.8) * dt / 3; zoom += zoomV * dt / 3; }
   const D = (menu ? 5.2 : 2.4 + zoom * 13 - Math.max(0, zoom - 2.2) * 2.6) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
@@ -525,6 +573,7 @@ function hud(dt) {
   const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? `${combo} ×2` : combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `${complaints} of ${SCENE_N} complaints` : '';
   $('goaltext').textContent = rules.goalText(ball, beaten); const nx = target ? `Next: ${target.label.toLowerCase()}, ${Math.max(1, Math.ceil((target.eats - ball.r) * 200))}\u00a0cm to go` : ''; if ($('next').textContent !== nx) $('next').textContent = nx;
   { const k = powers.kind, el = $('power'); el.hidden = !k; if (k) { if (el.k !== k) { el.k = k; $('powername').textContent = POWERS[k].name; el.style.setProperty('--c', '#' + POWERS[k].color.toString(16).padStart(6, '0')); } $('powerfill').style.transform = `scaleX(${powers.part})`; } else el.k = null; }
+  if (show.chaos > 0) { const s = Math.ceil(show.chaos); if ($('clock').n !== s) { $('clock').n = s; $('clock').textContent = s; } $('chaosfill').style.transform = `scaleX(${show.chaos / CHAOS})`; }
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
   const placed = []; for (const s of says) { // bubbles sit above whoever is talking, never on the ball or each other
@@ -535,12 +584,13 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { powers.clear(); if (fever) endFever(); } tickNear(dt);
+    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z, ball.r); tide(dt); if (!benchmarkMode) show.step(dt, state === 'play' && !rules.active && !beaten); dogWatch(dt); moveEnts(dt); ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { show.stop(); powers.clear(); if (fever) endFever(); } tickNear(dt);
     for (const e of ents) if (e.st !== 'stuck' && !(e.b && e.mode2 === 'free') && (e.dirty || e.person || e.dog)) { orient(e); if (e.rise > 0) { const k = Math.max(0, e.rise / 0.45); e.q.slerp(e.q1, k * k); e.y = e.hy + (Math.min(e.y0, e.hy) - e.hy) * k * k; } else if (e.y0 !== undefined) { e.y0 = undefined; if (e.st === 'flee' || e.st === 'idle') e.y = e.hy; } }
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
     if (ball.belly > 0) { const [left, bite] = digest(ball.belly, ball.grown, ball.r, dt); ball.belly = left; ball.grown += bite; } if (state === 'play' && !beaten) playT += dt;
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !rules.active) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
+    if (ball.r > 1.12 && state === 'play' && !benchmarkMode && !rules.active) show.startChaos();
     if ((comboT -= dt) <= 0) { if (fever) endFever(); combo = chain = 0; } if (fever && (fever -= dt) <= 0) endFever(); if (fever && Math.random() < dt * 22) { const a = Math.random() * 6.28, r = ball.r * 1.15; world.spray(ball.x + Math.cos(a) * r, ball.y + ball.r * (Math.random() * 1.4 - 0.3), ball.z + Math.sin(a) * r, ball.vx * 0.2, 1.5 + Math.random() * 2, ball.vz * 0.2, 0.03 + ball.r * 0.025, [0xff5a4e, 0xffc21f, 0x2fe0d0, 0xff6ad5][Math.random() * 4 | 0]); } ball.rush = Math.max(0, ball.rush - dt * 0.7);
     ball.pulseV += (-ball.pulse * 420 - ball.pulseV * 15) * dt; ball.pulse = Math.min(0.2, ball.pulse + ball.pulseV * dt);
     if (!beaten && rules.finished(ball)) finish();
@@ -554,6 +604,7 @@ function draw(dt) {
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
   writeEnts(dt); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
+  { const f = show.focus(faceAt) || (near[0] && faceAt.set(near[0].x, near[0].y, near[0].z)); face.draw(dt, ball, r, camera, rules.active ? 'wide' : show.mood || (ball.meteor ? 'dizzy' : fever ? 'look' : ''), f, clock); face.group.visible = cine < 0.4; }
   world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
 }
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -619,7 +670,7 @@ function loop(now) {
 for (const [i, e] of ents.entries()) { e.bodyId = i; e.far = false; e.gy = e.gx = e.gz = 0; orient(e); }
 for (const e of ents) { if (/hidden|roof|perch|swim|buried|lie|hang/.test(e.st) || (e.person && (e.pose === 'sit' || e.hut !== undefined)) || (!e.person && !e.dog && !e.solid)) continue; bodies.add(e, e.person || e.dog || e.T?.mover ? 'led' : ROOTS[e.type] ? 'rooted' : 'free'); if (e.mode2 === 'free' && !e.sea) e.b.sleep(); }
 grid.rebuild(ents, e => !['stuck','roof','hidden','topple','perch'].includes(e.st));
-window.game = { bodies, knock, blast, powers, get near() { return near; }, get fever() { return fever; }, get combo() { return combo; }, get best() { return best; }, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
+window.game = { bodies, knock, blast, powers, show, poke, tide, get near() { return near; }, get fever() { return fever; }, get combo() { return combo; }, get best() { return best; }, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
 requestAnimationFrame(loop);
 $('go').textContent = benchmarkMode ? 'Run benchmark' : 'Roll'; $('go').disabled = false;
 

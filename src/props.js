@@ -53,6 +53,7 @@ export const PROPS = {
     geo: () => build([scan('crab', 0.52, 0, -Math.PI / 2)]) },
   dog: { label: 'A very good boy', need: 0.62, gain: 0.02, foot: 0.26, actor: true, tints: [0xffffff] },
   cooler: { label: 'Cooler', need: 0.55, gain: 0.02, foot: 0.32, tints: [0x2d8cff, 0xff4438, 0x20b8b0], geo: () => build([toy('cooler')]) },
+  ducky: { mat: 'plastic', label: 'Rubber duck', need: 0.2, gain: 0.005, foot: 0.2, tints: [0xffffff], geo: () => build([toy('s_duck')]) },
   gull: { label: 'Chip thief', need: 0.5, gain: 0.018, foot: 0.24, mover: 'gull', tints: [0xffffff],
     geo: () => build([scan('gull', 0.62, 0, -Math.PI / 2)]) },
   castle: { label: 'Someone’s sandcastle', need: 0.62, gain: 0.028, foot: 0.5, tints: [0xffffff], geo: () => build([toy('castle')]) },

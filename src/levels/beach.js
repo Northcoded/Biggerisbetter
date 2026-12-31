@@ -59,6 +59,7 @@ export function beach(rng) {
   [[-1.15, 0], [0, 0], [1.15, 0], [-0.575, 1.08], [0.575, 1.08], [0, 2.16]].forEach(([x, h]) => put('barrel', -11 + x, -25, 0, { stack: h }));
   for (let i = 0; i < 9; i++) put('board', 11 + i * 0.85, 9.5 + Math.sin(i * 0.35) * 0.9, Math.PI / 2 - Math.cos(i * 0.35) * 0.35);
   for (const [x, z] of [[-9, 8], [3, -9], [-22, -10]]) [[-0.62, 0], [0, 0], [0.62, 0], [-0.31, 1], [0.31, 1], [0, 2]].forEach(([dx, k]) => put('crate', x + dx, z, 0, { stack: k * 0.455, plain: true }));
+  for (let i = 0; i < 42; i++) put('ducky', 0, 0, 0, { hidden: true });
   scatter('boat', 4, 2, 4); scatter('palm', 7, 1.2, -17, -8); scatter('cart', 3, 1.7, -9, 4);
   for (let i = 0, t = 0; i < 17 && t < 1400; t++) { // camps
     const x = rnd(-41, 41), z = rnd(-15, 12); if (!free(x, z, 2.2)) continue; taken.push([x, z, 2.1]); i++;

@@ -1,6 +1,6 @@
 // Keyboard, plus drag-anywhere virtual stick. A short tap is a hop.
 export function createInput(canvas) {
-  const keys = new Set(), out = { x: 0, z: 0, hop: false };
+  const keys = new Set(), out = { x: 0, z: 0, hop: false, pokes: [] };
   const stick = document.getElementById('stick'), knob = document.getElementById('knob');
   let id = null, sx = 0, sy = 0, tx = 0, ty = 0, t0 = 0, far = 0;
   const R = 50;
@@ -13,7 +13,7 @@ export function createInput(canvas) {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); end(); });
   canvas.addEventListener('pointerdown', e => {
-    if (id !== null) { out.hop = true; return; }
+    if (id !== null) { out.pokes.push({ x: e.clientX, y: e.clientY }); return; } // a second finger: somebody is helping
     id = e.pointerId; sx = e.clientX; sy = e.clientY; tx = ty = far = 0; t0 = performance.now();
     canvas.setPointerCapture(id);
     stick.style.cssText = `display:block;left:${sx}px;top:${sy}px`;
@@ -29,7 +29,7 @@ export function createInput(canvas) {
   });
   function end(e) {
     if (e && e.pointerId !== id) return;
-    if (e && e.type === 'pointerup' && far < 12 && performance.now() - t0 < 260) out.hop = true;
+    if (e && e.type === 'pointerup' && far < 12 && performance.now() - t0 < 260) out.pokes.push({ x: e.clientX, y: e.clientY, tap: true }); // on something: poke it. On nothing: hop
     id = null; tx = ty = 0; stick.style.display = 'none';
   }
   canvas.addEventListener('pointerup', end);

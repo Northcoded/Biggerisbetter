@@ -22,7 +22,7 @@ export const hasBody = (type, p) => !NONE.has(type) && !p.rally;
 
 export function createBodies({ L, sand, huts, phone }) {
   const world = new RAPIER.World({ x: 0, y: -15, z: 0 }), queue = new RAPIER.EventQueue(true), owner = new Map(), live = new Set(), all = new Set(), people = new Set(), GROUND = { ground: true }, BALL = { ball: true }, WALL = { wall: true };
-  world.timestep = 1 / 60; world.numSolverIterations = phone ? 3 : 4;
+  world.timestep = 1 / 60; world.numSolverIterations = phone ? 2 : 4;
   const own = (c, o) => { owner.set(c.handle, o); return c; }, fixed = (d, o, g = mask(G.WALL, 127)) => own(world.createCollider(d.setCollisionGroups(g).setFriction(0.6)), o);
 
   // ---- Ground: 6.4 m tiles
@@ -92,22 +92,25 @@ export function createBodies({ L, sand, huts, phone }) {
     const p = bb.translation(), v = bb.linvel(); return { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z };
   }
   // Copy what moved back to the game. Sand drags at whatever is ploughing through it; water lifts and slows.
+  const wide = phone && innerWidth < innerHeight ? 9 : 22, budget = phone ? 42 : 90; let lim = 60, busy = 0; // when there is too much going on, the far edge rests first
+  const seen = (dx, dz) => dx * dx + dz * dz < lim * lim && Math.abs(dx) < wide + br * 6 && dz < 7 + br * 5 && dz > -34 - br * 9; // roughly what the camera can see
   function read(dt, time, moved) {
-    const { x: bx, z: bz } = bb.translation();
+    const { x: bx, z: bz } = bb.translation(); lim = clamp(lim * (busy > budget ? 0.97 : 1.01), 4 + br * 2.6, 60); busy = 0;
     for (const e of live) {
-      const b = e.b; if (b.isSleeping()) { e.awake = false; continue; } e.awake = true;
+      const b = e.b; if (b.isSleeping()) { e.awake = false; continue; } e.awake = true; busy++;
       const p = b.translation(), v = b.linvel(), q = b.rotation(); let floor = sand.floor(p.x, p.z);
       if (!(p.y > -8) || Math.abs(p.x) > L.half + 1 || p.z > L.near + 1) { b.setTranslation({ x: clamp(e.x, -L.half + 1, L.half - 1), y: 1, z: clamp(e.z, L.wall + 1, L.near - 1) }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); continue; }
       if (p.y < floor) { p.y = floor + 0.04; b.setTranslation(p, true); if (v.y < 0) b.setLinvel({ x: v.x, y: 0, z: v.z }, true); }
       e.x = p.x; e.y = p.y; e.z = p.z; e.q.set(q.x, q.y, q.z, q.w); e.vx = v.x; e.vy = v.y; e.vz = v.z; e.dirty = true;
-      { const w0 = b.angvel(), slow = v.x * v.x + v.y * v.y + v.z * v.z < 0.02 && w0.x * w0.x + w0.y * w0.y + w0.z * w0.z < 0.12, away = (p.x - bx) ** 2 + (p.z - bz) ** 2 > (30 + br * 9) ** 2; // nothing to see: let it rest
+      { const w0 = b.angvel(), slow = v.x * v.x + v.y * v.y + v.z * v.z < 0.02 && w0.x * w0.x + w0.y * w0.y + w0.z * w0.z < 0.12, away = !seen(p.x - bx, p.z - bz); // nothing to see: let it rest
 if (away && slow || away && e.wet) { b.sleep(); continue; } if (slow && !e.wet) { b.setLinvel({ x: v.x * 0.6, y: v.y, z: v.z * 0.6 }, false); b.setAngvel({ x: w0.x * 0.6, y: w0.y * 0.6, z: w0.z * 0.6 }, false); } }
-      const h = Math.max(0.08, e.thin || 0.15), deep = p.z > L.sea - 1 ? 0.02 + Math.sin(time * 1.6 + p.x * 0.4 + p.z * 0.3) * 0.07 : sand.waterAt(p.x, p.z) > 0.04 ? floor + sand.waterAt(p.x, p.z) : -9, sub = clamp((deep - (p.y - h)) / (2 * h), 0, 1); e.wet = sub;
+      const h = Math.max(0.08, e.thin || 0.15), pool = sand.waterAt(p.x, p.z), fl = pool > 0.02 && sand.water ? sand.water.flow(p.x, p.z) : null, deep = Math.max(p.z > L.sea - 1 ? 0.02 + Math.sin(time * 1.6 + p.x * 0.4 + p.z * 0.3) * 0.07 : -9, pool > 0.04 ? floor + pool : -9), sub = clamp((deep - (p.y - h)) / (2 * h), 0, 1); e.wet = sub;
+      if (fl && sub > 0.02) { const k = Math.min(1, dt * 5 * Math.min(1, sub * 1.6)); v.x += (fl.x - v.x) * k; v.z += (fl.z - v.z) * k; }
       if (sub > 0) { const f = Math.exp(-dt * (1.8 * sub)), up = e.floaty || (e.person ? 1.5 : 1.7); b.setLinvel({ x: v.x * f + Math.sin(time * 0.7 + p.z) * 0.1 * dt, y: v.y * Math.exp(-dt * 3 * sub) + 15 * up * sub * dt, z: v.z * f - 0.12 * dt }, true); const w = b.angvel(), g = Math.exp(-dt * 2.5 * sub);
         const ux = 2 * (q.x * q.y - q.w * q.z), uz = 2 * (q.y * q.z + q.w * q.x), right = e.T?.sea ? 9 * dt : 1.5 * dt; b.setAngvel({ x: w.x * g - uz * right, y: w.y * g, z: w.z * g + ux * right }, true); }
       else if (p.y - floor < (e.long || 0.3) * 1.05) { const sp = Math.hypot(v.x, v.z), f = Math.exp(-dt * (ROLLS.test(e.type || '') ? 0.35 : 1.1)); if (sp > 0.05) b.setLinvel({ x: v.x * f, y: v.y, z: v.z * f }, false); }
       moved(e, floor);
     }
   }
-  return { world, add, remove, free, lead, shove, step, read, wake, live, openGate() { if (gate) { owner.delete(gate.handle); world.removeCollider(gate, true); gate = null; } }, get awake() { let n = 0; for (const e of live) n += e.awake ? 1 : 0; return n; } };
+  return { seen, world, add, remove, free, lead, shove, step, read, wake, live, openGate() { if (gate) { owner.delete(gate.handle); world.removeCollider(gate, true); gate = null; } }, get awake() { let n = 0; for (const e of live) n += e.awake ? 1 : 0; return n; } };
 }

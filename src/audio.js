@@ -123,6 +123,23 @@ export function burp(n = 1) {
   f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(780, t + dur * 0.35); f.frequency.linearRampToValueAtTime(240, t + dur);
   o.connect(f).connect(g).connect(master); o.start(t); w.start(t); o.stop(t + dur + 0.05); w.stop(t + dur + 0.05); tone('sine', 70, 38, 0.4, 0.35);
 }
+// Daft noises
+function wob(type, f0, f1, dur, vol, rate, depth, cut, at = 0) { if (!ctx) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), w = ctx.createOscillator(), wg = ctx.createGain(), f = ctx.createBiquadFilter(), g = env(vol, t, dur); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); w.frequency.value = rate; wg.gain.value = depth; w.connect(wg).connect(o.frequency); f.type = 'lowpass'; f.frequency.value = cut; f.Q.value = 3; o.connect(f).connect(g).connect(master); o.start(t); w.start(t); o.stop(t + dur + 0.05); w.stop(t + dur + 0.05); }
+export const fart = () => { const p = 80 + Math.random() * 50, d = 0.5 + Math.random() * 0.5; wob('sawtooth', p * 1.5, p * 0.8, d, 0.5, 31, p * 0.5, 620); wob('square', p * 1.1, p * 1.7, d * 0.4, 0.22, 44, p * 0.4, 900, d * 0.8); };
+export const boing = (k = 1) => { wob('triangle', 170 * k, 420 * k, 0.55, 0.3, 17, 70 * k, 3000); tone('sine', 300 * k, 620 * k, 0.18, 0.16); };
+export const squeak = (k = 1) => { tone('triangle', 900 * k, 1900 * k, 0.09, 0.16); tone('triangle', 1800 * k, 850 * k, 0.15, 0.14, 0.09); };
+export const quack = () => { for (let i = 0; i < 4; i++) wob('sawtooth', 520 + i * 40, 330, 0.13, 0.2, 60, 40, 1500, i * 0.17); };
+export const squawk = () => { for (let i = 0; i < 3; i++) wob('sawtooth', 1150 - i * 90, 640, 0.24, 0.13, 48, 120, 3200, i * 0.3); };
+export const splat = () => { hiss('lowpass', 2400, 180, 0.28, 0.4); wob('sine', 260, 60, 0.22, 0.4, 24, 30, 800); };
+export const whistleDown = () => tone('sine', 1700, 420, 0.75, 0.09);
+export const whale = () => { wob('sine', 130, 330, 1.1, 0.4, 5, 16, 900); wob('sine', 330, 95, 1.3, 0.35, 6, 14, 900, 0.9); };
+export const rumble = () => { hiss('lowpass', 90, 260, 2.4, 0.6); wob('sine', 44, 60, 2.2, 0.4, 9, 9, 300); };
+export const wind = () => { hiss('bandpass', 260, 900, 3.4, 0.24); hiss('bandpass', 900, 240, 3.6, 0.22, 3.2); };
+export const snip = () => { hiss('highpass', 3200, 5200, 0.05, 0.18); tone('square', 1900, 1200, 0.04, 0.05); };
+export const drum = n => { tone('sine', 150, 42, 0.26, 0.6); hiss('highpass', 4000, 7000, 0.06, 0.1, 0.31); tone('triangle', [262, 330, 392, 330, 392, 523][n % 6], [262, 330, 392, 330, 392, 523][n % 6], 0.2, 0.14); };
+export const bark = () => { for (let i = 0; i < 2; i++) wob('sawtooth', 420, 210, 0.11, 0.28, 40, 40, 1300, i * 0.19); };
+export const siren = () => { for (let i = 0; i < 3; i++) { wob('sawtooth', 330, 880, 0.55, 0.13, 4, 8, 2200, i * 1.0); wob('sawtooth', 880, 330, 0.5, 0.13, 4, 8, 2200, 0.5 + i * 1.0); } };
+export const eek = k => tone('triangle', 760 * k, 1500 * k, 0.22, 0.12);
 // The old-movie scream. Rare on purpose: never twice within 35 seconds.
 let lastClassic = -20;
 export function classicScream() {

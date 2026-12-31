@@ -88,3 +88,11 @@ import { digest } from '../src/engine/rewards.js';
 test('a feast goes down steadily and none of a snack is wasted', () => {
   const [left, bite] = digest(5, 1, 1, 1 / 60); assert.ok(bite < 0.01 && left <= 0.8); let b = 0.05, g = 1; for (let i = 0; i < 120; i++) { const [l, x] = digest(b, g, 1, 1 / 60); b = l; g += x; } assert.ok(Math.abs(g - 1.05) < 1e-9 && b === 0);
 });
+
+const { createFlow } = await import('../src/water.js');
+test('a tidal wave crosses the beach, fills a rut and drains away again', () => {
+  const NX = 1024, H = new Float32Array(NX * 512); for (let j = 200; j < 512; j++) for (let i = 506; i < 518; i++) H[j * NX + i] = -0.3;
+  const f = createFlow({ H, NX, x0: -51.2, z0: -31.6, bed: z => -Math.min(4, Math.max(0, (z - 17.5) * 0.3)), seaZ: 16 }); f.surge(0.42, 5); let far = 0, deep = 0;
+  for (let n = 0; n < 900; n++) { f.step(1 / 30); far = Math.max(far, f.at(20, -10)); for (let k = 0; k < 40; k++) deep = Math.max(deep, f.D[(n * 7919 + k * 104729) % f.D.length]); }
+  assert.ok(far > 0.05, 'reached the towels: ' + far); assert.ok(f.at(0, 0) > 0.05, 'rut still holds water'); assert.ok(f.at(20, 0) < 0.03, 'flat sand drained'); assert.ok(deep < 3, 'stays sane');
+});
