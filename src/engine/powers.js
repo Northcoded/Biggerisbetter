@@ -16,7 +16,7 @@ export const effects = kind => ({ pull: kind === 'magnet' ? 1 : 0, speed: kind =
 // Something far too big still only feeds you a sensible mouthful.
 export const mouthful = (gain, need, r, grown) => (need > r ? Math.min(gain, grown * 0.14) : gain);
 // Every kind comes round once before any repeats.
-export function bag(kinds, rng) { let left = []; return () => { if (!left.length) left = [...kinds]; return left.splice(Math.floor(rng() * left.length), 1)[0]; }; }
+export function bag(kinds, rng, left = []) { return () => { if (!left.length) left = [...kinds]; return left.splice(Math.floor(rng() * left.length), 1)[0]; }; }
 
 const glow = (color, power) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: new THREE.Color(color) }, a: { value: 1 }, t: { value: 0 } },
   vertexShader: 'varying vec3 n,v,p; void main(){ vec4 q=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-q.xyz); p=position; gl_Position=projectionMatrix*q; }',
@@ -26,7 +26,7 @@ const glow = (color, power) => new THREE.ShaderMaterial({ transparent: true, dep
 }` });
 
 export function createPowers({ scene, L, free, onGet, onEnd, burp, rng = Math.random }) {
-  const kinds = Object.keys(POWERS), next = bag(kinds, rng), sphere = new THREE.SphereGeometry(1, 28, 18), shaft = new THREE.CylinderGeometry(0.55, 0.95, 6, 24, 1, true).translate(0, 1.9, 0), mat = surface({ vertexColors: true });
+  const kinds = Object.keys(POWERS), next = bag(kinds, rng, kinds.filter(k => k !== 'magnet')), sphere = new THREE.SphereGeometry(1, 28, 18), shaft = new THREE.CylinderGeometry(0.55, 0.95, 6, 24, 1, true).translate(0, 1.9, 0), mat = surface({ vertexColors: true });
   const geos = Object.fromEntries(kinds.map(k => { const g = toy('p_' + k), c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); g.setAttribute('uv', g.attributes.uv || new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return [k, g]; }));
   const spots = Array.from({ length: 3 }, (_, i) => { const root = new THREE.Group(), item = new THREE.Mesh(geos.magnet, mat), bubble = new THREE.Mesh(sphere, glow(0xffffff, 1.7)); item.castShadow = true; bubble.renderOrder = 7; const beam = new THREE.Mesh(shaft, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: bubble.material.uniforms.c, t: bubble.material.uniforms.t }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; uniform vec3 c; uniform float t; void main(){ float a=pow(1.-u.y,1.7)*(.42+.1*sin(t*4.)+.12*sin(u.x*50.+t)); gl_FragColor=vec4(mix(c,vec3(1.),.25),min(1.,a*1.7));\n#include <colorspace_fragment>\n }' })); beam.renderOrder = 6; root.add(item, bubble, beam); root.visible = false; scene.add(root); return { root, item, bubble, kind: null, wait: i * 5, x: 0, z: 0, age: 0 }; });
   const aura = new THREE.Mesh(sphere, glow(0xffffff, 2.4)); aura.renderOrder = 7; aura.visible = false; scene.add(aura);

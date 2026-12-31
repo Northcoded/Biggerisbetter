@@ -28,6 +28,7 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space.
 - `src/look.js` - lighting, the one material everything shares, and post-processing. Adapts effects, shadow resolution, anti-aliasing and render resolution to sustained frame load and recovers after sustained fast frames.
 - `src/engine/bodies.js` - the shared physics world ([Rapier](https://rapier.rs), Apache 2.0): props, people, bricks, sand, water and the ball.
 - `src/engine/powers.js`, `src/engine/rewards.js` - power-ups, chains and fever.
+- `src/fonts/` - Lilita One and Nunito (SIL Open Font License, included alongside).
 - `src/models.js`, `src/models/` - the prop, character and building models, packed small. Most props come from `tools/6-sculpt-toys.mjs`, which sculpts them from rounded shapes.
 - `src/ground.js` - sand you can dent: a 10 cm height grid that gets ploughed, piles up, slumps, ripples and is smoothed by the tide. Objects read it to sink, lean and slide.
 - `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.

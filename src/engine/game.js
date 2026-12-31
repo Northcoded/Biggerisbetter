@@ -13,7 +13,7 @@ import { SpatialGrid } from './spatial.js';
 import { addLoad, ballMass, driveResponse, loadOffset, starterAssist, pickupRange, growthMultiplier } from './physics.js';
 import { createBodies, hasBody, ROOTS } from './bodies.js';
 import { createPowers, mouthful, POWERS } from './powers.js';
-import { FEVER_TIME, feverAt, chainWindow, chainWorth, nearlyBig } from './rewards.js';
+import { FEVER_TIME, feverAt, digest, chainWindow, chainWorth, nearlyBig } from './rewards.js';
 import { createVinyl, vinyl } from '../vinyl.js';
 import * as sfx from '../audio.js';
 
@@ -140,7 +140,7 @@ function tickRockets(dt) {
 const says = Array.from({ length: 4 }, () => { const el = document.createElement('div'); el.className = 'say'; document.body.append(el); return { el, t: 0, e: null }; });
 const MUFFLED = ['mmmph!', 'mmf mmf', 'hrrmmgh', 'mpphhh!', 'mmrrf?', 'hmmnnngh'];
 const pick = a => a[Math.random() * a.length | 0];
-function say(e, text, t = 1.3) { const s = says.find(s => s.t <= 0); if (!s || says.some(o => o.t > 0 && o.e === e)) return; s.e = e; s.t = t; s.el.textContent = text; }
+function say(e, text, t = 1.3) { const s = says.find(s => s.t <= 0), on = e.st === 'stuck' || e.st === 'burp'; if (!s || says.some(o => o.t > 0 && (o.e === e || (on && o.on)))) return; s.e = e; s.t = s.max = t; s.on = on; s.el.textContent = text; s.w = s.el.offsetWidth; }
 
 // ---------- Growing
 const tally = {}; let toastT = 0, state = 'menu', beaten = false, clock = 0, shake = 0;
@@ -152,9 +152,9 @@ function attach(e) {
 }
 // Every pickup kicks the whole ball outward like jelly; quick ones in a row climb a scale and count for more.
 let combo = 0, comboT = 0, stage = 0;
-let fever = 0, best = 0, fevers = 0, chain = 0;
+let playT = 0, fever = 0, best = 0, fevers = 0, chain = 0;
 function grow(g, small) {
-  g *= (small ? 1 : growthMultiplier(ball.r)) * (ball.r > 0.75 ? 0.88 : 1) * chainWorth(combo, fever > 0); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.grown += g;
+  g *= (small ? 1 : growthMultiplier(ball.r)) * (ball.r > 0.75 ? 0.88 : 1) * chainWorth(combo, fever > 0); ball.pulseV += Math.min(1.5, (small ? 0.12 : 0.55) + g / ball.grown * 5); ball.belly = (ball.belly || 0) + g;
   if (small) { if (fever) comboT = Math.max(comboT, 0.5); return; }
   combo++; chain++; comboT = chainWindow(fever > 0); best = Math.max(best, combo); if (!fever && chain >= feverAt(fevers) && state === 'play' && !rules.active) startFever();
 }
@@ -263,7 +263,7 @@ function take(e) {
     if (o === e || !o.b || o.isGate || o.m > ballMass(ball) * 2) continue; const root = ROOTS[o.type]; if (root && o.mode2 === 'rooted' && root > ballMass(ball) * sp * 0.5) continue; const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz) || 0.1; if (o.mode2 === 'free' && o.st !== 'tumble' && Math.hypot(o.vx || 0, o.vz || 0) > sp * 0.7) continue; knock(o, ball.vx * 0.75 * k + dx / d * sp * 0.35 * k, (1 + sp * 0.3) * k * (0.7 + Math.random() * 0.6), ball.vz * 0.75 * k + dz / d * sp * 0.35 * k, 2.5); } }
   grid.remove(e);
   if (e.mode2 !== 'free' || !e.b) { orient(e); if (e.gy) e.y += e.gy; } if (e.b) bodies.wake(e.x, e.z, e.foot + 1.2, grid.query(e.x, e.z, e.foot + 1.2, wakeList)); bodies.remove(e);
-  attach(e); addLoad(ball, e); stuck.push(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); if (e.near) { near = near.filter(o => o !== e); unlight(e); } if (e.need > ball.r && !e.isGate) { sfx.squelch(); shake = Math.max(shake, 0.2); } grow(e.isGate || rules.active ? e.gain : mouthful(e.gain, e.need, ball.r, ball.grown) * (powers.fx.pull ? 0.6 : 1)); sfx.pop(ball.r, combo, e.gain / ball.grown);
+  attach(e); addLoad(ball, e); stuck.push(e); e.st = 'stuck'; e.fit = Math.min(1.5, ball.r * 1.15 / e.long); if (e.near) { near = near.filter(o => o !== e); unlight(e); } if (e.need > ball.r && !e.isGate) { sfx.squelch(); shake = Math.max(shake, 0.2); } grow(e.isGate || rules.active ? e.gain : mouthful(e.gain, e.need, ball.r, ball.grown) * (powers.fx.pull ? 0.55 : 1)); sfx.pop(ball.r, combo, e.gain / ball.grown);
   const key = e.person ? 'Very upset people' : e.T === PROPS.towel ? 'Towels' : e.label; tally[key] = (tally[key] || 0) + 1; toast(e.label); wreck(e);
   world.puff(e.x, Math.min(e.y, ball.r), e.z, e.gain > 0.1 ? 10 : 4, 0.05 + ball.r * 0.05, 1.5 + ball.r, [0xffe9b8, 0xffffff, 0xffc21f]);
   if (e.T === PROPS.towel) clothOn(e);
@@ -522,12 +522,15 @@ function placeCam(dt) {
   camera.lookAt(look);
 }
 function hud(dt) {
-  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? `${combo} ×2` : combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `Complaints ${complaints}/${SCENE_N}` : '';
-  $('goaltext').textContent = rules.goalText(ball, beaten); const nx = target ? `Next: ${target.label.toLowerCase()}, ${Math.max(1, Math.ceil((target.eats - ball.r) * 200))} cm to go` : ''; if ($('next').textContent !== nx) $('next').textContent = nx;
+  const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 4 ? Math.min(1, comboT * 2) : 0; if (combo > 4 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? `${combo} ×2` : combo + ' in a row'; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m'; $('scenes').textContent = complaints ? `${complaints} of ${SCENE_N} complaints` : '';
+  $('goaltext').textContent = rules.goalText(ball, beaten); const nx = target ? `Next: ${target.label.toLowerCase()}, ${Math.max(1, Math.ceil((target.eats - ball.r) * 200))}\u00a0cm to go` : ''; if ($('next').textContent !== nx) $('next').textContent = nx;
   { const k = powers.kind, el = $('power'); el.hidden = !k; if (k) { if (el.k !== k) { el.k = k; $('powername').textContent = POWERS[k].name; el.style.setProperty('--c', '#' + POWERS[k].color.toString(16).padStart(6, '0')); } $('powerfill').style.transform = `scaleX(${powers.part})`; } else el.k = null; }
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
-  for (const s of says) { if (s.t <= 0) continue; s.t -= dt; v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z).project(camera); const x = (v1.x * 0.5 + 0.5) * innerWidth, y = (-v1.y * 0.5 + 0.5) * innerHeight; s.el.style.opacity = s.t > 0 && v1.z < 1 && y > 90 ? 1 : 0; s.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) rotate(${Math.sin(clock * 14) * 3}deg)`; }
+  const placed = []; for (const s of says) { // bubbles sit above whoever is talking, never on the ball or each other
+    if (s.t <= 0) continue; s.t -= dt; const on = s.on || s.e.st === 'stuck'; if (on) v1.set(ball.x, ball.y + ball.r * 1.35, ball.z); else v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z); v1.project(camera);
+    const w = s.w / 2, x = THREE.MathUtils.clamp((v1.x * 0.5 + 0.5) * innerWidth, w + 10, innerWidth - w - 10); let y = (-v1.y * 0.5 + 0.5) * innerHeight - 12; const seen = v1.z < 1 && Math.abs(v1.x) < 1.05; for (const o of placed) if (Math.abs(o.x - x) < o.w + w + 6 && Math.abs(o.y - y) < 40) y = o.y - 40; if (seen) placed.push({ x, y, w });
+    const pop = Math.min(1, (s.max - s.t) * 9); s.el.style.opacity = s.t > 0 && seen && y > 130 ? 1 : 0; s.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(pop * (1 + 0.25 * Math.sin(pop * Math.PI))).toFixed(3)}) rotate(${(Math.sin(clock * 9) * 1.6).toFixed(2)}deg)`; }
 }
 function step(dt) {
   clock += dt;
@@ -535,6 +538,7 @@ function step(dt) {
     if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z); dogWatch(dt); moveEnts(dt); ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { powers.clear(); if (fever) endFever(); } tickNear(dt);
     for (const e of ents) if (e.st !== 'stuck' && !(e.b && e.mode2 === 'free') && (e.dirty || e.person || e.dog)) { orient(e); if (e.rise > 0) { const k = Math.max(0, e.rise / 0.45); e.q.slerp(e.q1, k * k); e.y = e.hy + (Math.min(e.y0, e.hy) - e.hy) * k * k; } else if (e.y0 !== undefined) { e.y0 = undefined; if (e.st === 'flee' || e.st === 'idle') e.y = e.hy; } }
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
+    if (ball.belly > 0) { const [left, bite] = digest(ball.belly, ball.grown, ball.r, dt); ball.belly = left; ball.grown += bite; } if (state === 'play' && !beaten) playT += dt;
     ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !rules.active) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
     if ((comboT -= dt) <= 0) { if (fever) endFever(); combo = chain = 0; } if (fever && (fever -= dt) <= 0) endFever(); if (fever && Math.random() < dt * 22) { const a = Math.random() * 6.28, r = ball.r * 1.15; world.spray(ball.x + Math.cos(a) * r, ball.y + ball.r * (Math.random() * 1.4 - 0.3), ball.z + Math.sin(a) * r, ball.vx * 0.2, 1.5 + Math.random() * 2, ball.vz * 0.2, 0.03 + ball.r * 0.025, [0xff5a4e, 0xffc21f, 0x2fe0d0, 0xff6ad5][Math.random() * 4 | 0]); } ball.rush = Math.max(0, ball.rush - dt * 0.7);
@@ -552,20 +556,28 @@ function draw(dt) {
   writeEnts(dt); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
   world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
 }
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function finish() {
-  beaten = true; state = 'done'; sfx.fanfare(); $('tally').replaceChildren(...Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); a.textContent = k; b.textContent = n; li.append(a, b); return li; }));
-  $('score').textContent = `${complaints} of ${SCENE_N} complaints received. Longest chain: ${best}`; $('done').hidden = false; $('keep').focus();
+  beaten = true; state = 'done'; sfx.fanfare(); powers.clear(); if (fever) endFever(); const key = 'bigger-is-better.' + level.id; let old = null; try { old = JSON.parse(localStorage.getItem(key)); } catch { /* no storage, no record */ }
+  const all = Object.values(SCENES), done = all.filter(s => s.done), text = (tag, t, cls) => { const el = document.createElement(tag); el.textContent = t; if (cls) el.className = cls; return el; };
+  $('verdict').textContent = complaints === SCENE_N ? 'Nothing and nobody was spared.' : complaints > SCENE_N * 0.6 ? 'The council has asked you to stop.' : complaints > 2 ? 'A strongly worded letter is on its way.' : 'Quick, tidy and almost polite.';
+  $('stats').replaceChildren(...[[mmss(playT), 'time'], [(ball.r * 2).toFixed(1) + ' m', 'across'], [best, 'in a row']].map(([n, l]) => { const d = text('div', l); d.prepend(text('strong', n)); return d; }));
+  const fast = !old?.time || playT < old.time, more = !(old?.complaints >= complaints); $('record').textContent = !old ? 'First time down. That’s the one to beat.' : fast ? `New best time! It was ${mmss(old.time)}.` : more ? 'Most complaints yet!' : `Best time ${mmss(old.time)}, most complaints ${old.complaints}.`;
+  try { localStorage.setItem(key, JSON.stringify({ time: fast ? playT : old.time, complaints: Math.max(complaints, old?.complaints || 0) })); } catch { /* fine */ }
+  $('heard').textContent = `Complaints received: ${complaints} of ${SCENE_N}`; $('tally').replaceChildren(...done.map(s => text('li', s.title)), ...(done.length < all.length ? [text('li', `${all.length - done.length} still to cause`, 'todo')] : []));
+  const top = Object.entries(tally).filter(([k]) => k !== 'Power-ups').sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${n} × ${k.toLowerCase()}`); $('made').textContent = top.length ? `Mostly made of ${top.join(', ')}.` : ''; $('done').hidden = false; $('again').focus({ preventScroll: true }); $('card').scrollTop = 0;
 }
-$('go').onclick = () => { state = 'play'; $('start').hidden = true; $('go').blur(); sfx.startAudio(); if (benchmarkMode) startBenchmark(); };
+$('again').onclick = () => { $('again').disabled = $('keep').disabled = true; $('again').textContent = 'Putting it all back…'; setTimeout(() => location.reload(), 60); };
+$('go').onclick = () => { state = 'play'; $('start').hidden = true; document.body.classList.remove('menu'); $('go').blur(); sfx.startAudio(); if (benchmarkMode) startBenchmark(); };
 $('keep').onclick = () => { state = 'play'; $('done').hidden = true; $('keep').blur(); };
-$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); b.textContent = m ? 'Sound off' : 'Sound on'; sfx.setMuted(m); b.blur(); };
+$('mute').onclick = e => { const b = e.currentTarget, m = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', m); sfx.setMuted(m); b.blur(); };
 function resize() { renderer.setSize(innerWidth, innerHeight, false); post.size(innerWidth, innerHeight, pixel); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // Sustained load changes quality; isolated long frames and hidden tabs do not.
 let last = performance.now(), shadowTurn = false, meter = null;
 // Tap the size readout for a small speed meter.
-$('size').style.pointerEvents = 'auto'; $('size').addEventListener('click', () => { if (meter) { meter.el.remove(); meter = null; return; } const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:14px;top:calc(8px + env(safe-area-inset-top));font:700 13px ui-monospace,monospace;color:#fff;background:#0009;padding:4px 8px;border-radius:6px;z-index:50;pointer-events:none'; document.body.append(el); meter = { el, n: 0, t: 0, c: 0 }; });
+$('size').addEventListener('click', () => { if (meter) { meter.el.remove(); meter = null; return; } const el = document.createElement('div'); el.style.cssText = 'position:fixed;left:14px;top:calc(8px + env(safe-area-inset-top));font:700 13px ui-monospace,monospace;color:#fff;background:#0009;padding:4px 8px;border-radius:6px;z-index:50;pointer-events:none'; document.body.append(el); meter = { el, n: 0, t: 0, c: 0 }; });
 const simClock = createClock(), quality = createQualityController(post.level, pixel, PHONE ? Math.min(pixel, 1.4) : .65);
 let benchmark = null;
 function startBenchmark() {

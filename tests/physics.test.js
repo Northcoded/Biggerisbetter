@@ -83,3 +83,8 @@ test('fever doubles a chain, and near misses are only just out of reach', () => 
   assert.equal(chainWorth(FEVER, true), chainWorth(FEVER, false) * 2); assert.ok(chainWorth(500, false) <= 1.3);
   assert.ok(feverAt(3) > feverAt(0) && feverAt(99) <= 60); assert.ok(nearlyBig(1.1, 1) && !nearlyBig(1, 1) && !nearlyBig(1.4, 1));
 });
+
+import { digest } from '../src/engine/rewards.js';
+test('a feast goes down steadily and none of a snack is wasted', () => {
+  const [left, bite] = digest(5, 1, 1, 1 / 60); assert.ok(bite < 0.01 && left <= 0.8); let b = 0.05, g = 1; for (let i = 0; i < 120; i++) { const [l, x] = digest(b, g, 1, 1 / 60); b = l; g += x; } assert.ok(Math.abs(g - 1.05) < 1e-9 && b === 0);
+});
