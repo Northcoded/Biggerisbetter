@@ -8,7 +8,7 @@ import { scan } from '../models.js';
 export function createWorld(scene, L, renderer) {
   scene.fog = new THREE.Fog(0xd5e6e6, 80, 420);
   const sun = new THREE.DirectionalLight(0xfff0dc, 3.1);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   const time = { value: 0 };
@@ -96,7 +96,7 @@ export function createWorld(scene, L, renderer) {
     pts.visible=activeParticles; if(activeParticles)pts.instanceMatrix.needsUpdate = true;
     { let activeSmoke=false; for (let i = 0; i < SM; i++) { const p = smoke[i]; if (p.life <= 0) { sa.setW(i, 0); continue; } activeSmoke=true; p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, dr = 1 - 1.3 * dt; p.vx *= dr; p.vz *= dr; p.x += (p.vx + 0.5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; sa.setXYZW(i, p.x, p.y, p.z, p.s * (0.45 + k * 1.3)); sc2.setXYZW(i, p.r, p.g, p.b, 0.42 * Math.min(1, k * 6) * (1 - k)); } soft.visible=activeSmoke; if(activeSmoke)sa.needsUpdate = sc2.needsUpdate = true; }
     const e = 9 + r * 13, sh = sun.shadow.camera;
-    if (Math.abs(sh.right - e) > e * 0.04) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 160; sh.updateProjectionMatrix(); }
+    if (Math.abs(sh.right - e) > e * 0.04) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 160; sun.shadow.normalBias = 2 * e / sun.shadow.mapSize.x * 3.2; sun.shadow.bias = -0.0009; sh.updateProjectionMatrix(); }
     sun.target.position.set(x, 0, z - r * 2); sun.position.set(x - 40, 34, z - r * 2 + 24);
   }
   function setQuality(level) {

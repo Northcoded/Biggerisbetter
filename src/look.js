@@ -12,21 +12,24 @@ import skyUrl from './textures/sky.hdr?inline';
 import colorUrl from './models/color.webp?inline';
 import normalUrl from './models/normal.webp?inline';
 import actColUrl from './models/actors-color.webp?inline';
+import actMaskUrl from './models/actors-mask.webp?inline';
 import actNorUrl from './models/actors-normal.webp?inline';
 import PACK from './models/pack.json';
-import ACT from './models/actors.json';
-const nPack = Object.keys(PACK).length, nAct = Object.values(ACT).reduce((s, a) => s + a.looks, 0); export const ACTOR_LAYER = nPack;
+const nPack = Object.keys(PACK).length;
 
 export const bytes = uri => { const s = atob(uri.slice(uri.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
 const image = url => new Promise((r, x) => { const i = new Image(); i.onload = () => r(i); i.onerror = x; i.src = url; });
-function sheet(parts, size, srgb) { // sheets of square tiles become one layered texture
+function sheet(parts, size, srgb, alpha) { // sheets of square tiles become one layered texture
   const count = parts.reduce((s, p) => s + p[1], 0), data = new Uint8Array(size * size * 4 * count), c = document.createElement('canvas'); let o = 0;
   for (const [img, n] of parts) { c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }), cols = img.width / size; x.drawImage(img, 0, 0); for (let i = 0; i < n; i++, o++) data.set(x.getImageData(i % cols * size, Math.floor(i / cols) * size, size, size).data, o * size * size * 4); }
+  if (alpha) { const [img, ch] = alpha, w = parts[0][0].width; c.width = c.height = w; const x = c.getContext('2d', { willReadFrequently: true }), cols = w / size; x.drawImage(img, 0, 0, w, w); for (let i = 0; i < count; i++) { const q = x.getImageData(i % cols * size, Math.floor(i / cols) * size, size, size).data; for (let k = 0; k < size * size; k++) data[(i * size * size + k) * 4 + 3] = q[k * 4 + ch]; } }
   c.width = c.height = 1; const t = new THREE.DataArrayTexture(data, size, size, count);
   Object.assign(t, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, needsUpdate: true }); return t;
 }
-const [a, b, c, d, e, f] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl, actColUrl, actNorUrl].map(image));
-const tSurf = sheet([[a, 5]], 512), tCol = sheet([[c, nPack], [e, nAct]], 512, true), tNor = sheet([[d, nPack], [f, nAct]], 256);
+const [a, b, c, d, e, f, mk] = await Promise.all([surfUrl, sandUrl, colorUrl, normalUrl, actColUrl, actNorUrl, actMaskUrl].map(image));
+const tSurf = sheet([[a, 5]], 512), tCol = sheet([[c, nPack]], 512, true), tNor = sheet([[d, nPack]], 256);
+// Characters: one sharp texture each. What may change colour is marked in the spare channels: clothes beside the colour, skin beside the normals.
+export const actCol = sheet([[e, 4]], 1024, true, [mk, 0]), actNor = sheet([[f, 4]], 512, false, [mk, 1]);
 export const sandTex = new THREE.Texture(b); Object.assign(sandTex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true });
 const hdr = new HDRLoader().parse(bytes(skyUrl).buffer);
 export const sky = new THREE.DataTexture(hdr.data, hdr.width, hdr.height, THREE.RGBAFormat, hdr.type); Object.assign(sky, { mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, flipY: true, needsUpdate: true });
@@ -91,9 +94,12 @@ export function createPost(renderer, scene, camera) {
   scene.environment = sky; scene.background = paintedSky(); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })); comp.addPass(new RenderPass(scene, camera));
   const ao = contactShadows(camera); ao.forEach(p => comp.addPass(p));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.6, 1.25); { const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );', 'gl_FragColor = mix( outputColor, texel, alpha ); if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.); gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.));'); if (!hp.fragmentShader.includes('isnan')) console.warn('bloom guard missing'); } comp.addPass(bloom); comp.addPass(new OutputPass());
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.45, 2.2); { const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );', 'gl_FragColor = mix( outputColor, texel, alpha ); if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.); gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(12.));'); if (!hp.fragmentShader.includes('isnan')) console.warn('bloom guard missing'); } comp.addPass(bloom); comp.addPass(new OutputPass());
   comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position,1.); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 u; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.06); c+=vec3(.0,.004,.014)*(1.-l)*(1.-l); c=mix(c,c*c*(3.-2.*c),.08); c*=mix(.9,1.,smoothstep(1.1,.35,length((u-.5)*vec2(1.,1.05)))); gl_FragColor=vec4(c,1.); }' }));
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 u; float lu(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
+      vec3 smoothEdges(){ vec2 p=1./vec2(textureSize(tDiffuse,0)); vec3 m=texture2D(tDiffuse,u).rgb; float a=lu(texture2D(tDiffuse,u+vec2(-p.x,-p.y)).rgb),b=lu(texture2D(tDiffuse,u+vec2(p.x,-p.y)).rgb),c=lu(texture2D(tDiffuse,u+vec2(-p.x,p.y)).rgb),d=lu(texture2D(tDiffuse,u+p).rgb),e=lu(m),lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d))); if(hi-lo<max(.04,hi*.1)) return m;
+        vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); g=clamp(g/(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.008)),-6.,6.)*p; vec3 A=.5*(texture2D(tDiffuse,u-g/6.).rgb+texture2D(tDiffuse,u+g/6.).rgb),B=A*.5+.25*(texture2D(tDiffuse,u-g*.5).rgb+texture2D(tDiffuse,u+g*.5).rgb); float k=lu(B); return k<lo||k>hi?A:B; }
+      void main(){ vec3 c=smoothEdges(); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.06); c+=vec3(.0,.004,.014)*(1.-l)*(1.-l); c=mix(c,c*c*(3.-2.*c),.08); c*=mix(.9,1.,smoothstep(1.1,.35,length((u-.5)*vec2(1.,1.05)))); gl_FragColor=vec4(c,1.); }` }));
   let level = -1;
   const set = l => { if(level===l)return; level = l; ao.forEach(p => { p.enabled = l > 1; }); bloom.enabled = l > 0;
     const samples=l===2?4:l===1?2:0;

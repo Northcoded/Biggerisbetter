@@ -71,8 +71,8 @@ const suitC = c.set(p.suit || pick(BRIGHT)).clone(), legC = p.suit === 0x2c2430 
     return k === 1 && S(t * 0.5 + e.phase) > 0.4 ? [0, 2.6 + S(t * 8) * 0.35] : [S(t * 1.5 + p) * 0.12, k < 2 ? side * 0.15 : 0];
   }
   const m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), s = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), eu = new THREE.Euler();
-  function write(e, t) {
-    if (e.actor) { if (e.st !== 'hidden') actors.write(e, t); return; }
+  function write(e, t, size) {
+    if (e.actor) { if (e.st !== 'hidden') actors.write(e, t, size); return; }
     const hide = e.st === 'hidden', scared = e.st === 'stuck' || e.st === 'flee' || e.st === 'fall' || e.scared;
     const hop = e.st === 'flee' ? Math.abs(Math.sin(t * 17)) * 0.12 : e.st === 'idle' && e.pose === 'volley' ? Math.abs(Math.sin(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? Math.sin(t * 2 + e.phase) * 0.08 : 0;
     if (hide) return;

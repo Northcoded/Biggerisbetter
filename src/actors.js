@@ -1,28 +1,43 @@
 // Characters with real skeletons, drawn in batches. Tripo made the models, bones and run/look-around moves;
 // the flailing, sitting, swimming and general despair are worked out here, bone by bone.
 import * as THREE from 'three';
-import { bytes, surface, ACTOR_LAYER } from './look.js';
+import { bytes, surface, actCol, actNor } from './look.js';
 import binUrl from './models/actors.bin?inline';
-import MAN from './models/actors.json';
+import CAST from './models/actors.json';
+const MAN = CAST.who;
 const buf = bytes(binUrl).buffer, S = Math.sin, WIDE = 33 * 3;
 
 const skinHead = `attribute vec4 bon, wts; uniform highp sampler2D tBones; mat4 bones(){ int row=gl_InstanceID; vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.);
   for(int i=0;i<4;i++){ float w=wts[i]; if(w<=0.) continue; int x=int(bon[i]+.5)*3; a+=w*texelFetch(tBones,ivec2(x,row),0); b+=w*texelFetch(tBones,ivec2(x+1,row),0); c+=w*texelFetch(tBones,ivec2(x+2,row),0); } return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }`;
-function skinned(m, tex, lit) {
+// Recolours clothes and skin per person from the one sharp texture, and shades creases with darkness stored in the model.
+const paint = `uniform sampler2DArray tAC,tAN; uniform float uLayer; uniform vec2 uCloth[4]; uniform vec3 uSkin[4]; varying float vAO;
+  vec3 dye(vec3 c,vec2 k){ float q=max(c.r,max(c.g,c.b)),d=q-min(c.r,min(c.g,c.b)),h=d<1e-4?0.:q==c.r?mod((c.g-c.b)/d,6.):q==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.; h=mod(h/6.+k.x,1.); vec3 p=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.); return q*k.y*mix(vec3(1.),p,d/max(q,1e-4)); }`;
+const lin = v => Math.pow(v, 2.2);
+function skinned(m, tex, lit, info) {
   const base = m.onBeforeCompile; m.customProgramCacheKey = () => 'actor' + lit;
   m.onBeforeCompile = sh => { base?.call(m, sh); sh.uniforms.tBones = { value: tex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + skinHead + (lit ? '\nattribute float look;' : '')).replace('void main() {', 'void main() {\n mat4 B=bones();')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal=mat3(B)*objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed=(B*vec4(transformed,1.)).xyz;').replace('vSurf=surf;', 'vSurf=look;'); };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + skinHead + (lit ? '\nattribute float look,ao; varying float vAO;' : '')).replace('void main() {', 'void main() {\n mat4 B=bones();' + (lit ? ' vAO=ao;' : ''))
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal=mat3(B)*objectNormal;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed=(B*vec4(transformed,1.)).xyz;').replace('vSurf=surf;', 'vSurf=look;');
+    if (!lit) return;
+    const sk = CAST.skins[info.name] || CAST.skins.other, pad = f => Array.from({ length: 4 }, (_, i) => f(info.hue[i] || info.hue[0]));
+    Object.assign(sh.uniforms, { tAC: { value: actCol }, tAN: { value: actNor }, uLayer: { value: info.layer }, uCloth: { value: pad(h => new THREE.Vector2(h[0] / 360, lin(h[1]))) }, uSkin: { value: pad(h => new THREE.Vector3(...sk[h[2]].map(lin))) } });
+    sh.fragmentShader = sh.fragmentShader.replace('vec3 gBump,gN; float sId;', 'vec3 gBump,gN; float sId;\n' + paint)
+      .replace('diffuseColor.rgb*=texture(tCol,vec3(vPU,sId-10.)).rgb*1.12; gN=texture(tNor,vec3(vPU,sId-10.)).rgb;', 'vec4 ac=texture(tAC,vec3(vPU,uLayer)),an=texture(tAN,vec3(vPU,uLayer)); int li=int(sId-9.5); vec3 k=ac.rgb; if(li>0) k=mix(k*mix(vec3(1.),uSkin[li],an.a),dye(ac.rgb,uCloth[li]),ac.a); diffuseColor.rgb*=k; gN=an.rgb;')
+      // Creases lose sky light first and a little of everything else; warm, never black. A thin rim of sky light lifts the outline off the sand.
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      { float o=smoothstep(.12,.92,vAO); vec3 crease=mix(vec3(.42,.33,.33),vec3(1.),o); reflectedLight.indirectDiffuse*=crease; reflectedLight.directDiffuse*=mix(vec3(1.),crease,.3); reflectedLight.indirectSpecular*=o; reflectedLight.directSpecular*=mix(.4,1.,o);
+        vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz); reflectedLight.indirectDiffuse*=mix(.62,1.12,smoothstep(-.9,.9,dot(normal,up)));
+        float rim=pow(1.-max(dot(normalize(vViewPosition),normal),0.),3.5); reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.75,.9,1.)*rim*.55*o; }`); };
   return m;
 }
 
-function load(name, count, scene) {
+function load(name, count, scene, far) { // far: the same character with a sixth of the triangles
   const m = MAN[name], g = new THREE.BufferGeometry(), P = new Float32Array(buf, m.p, m.n * 3), n8 = new Int8Array(buf, m.nr, m.n * 3), u = new Uint16Array(buf, m.uv, m.n * 2);
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n8, v => v / 127), 3)); g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(u, v => v / 65535), 2));
   g.setAttribute('bon', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.b, m.n * 4)), 4)); g.setAttribute('wts', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, m.w, m.n * 4), v => v / 255), 4)); g.setAttribute('surf', new THREE.BufferAttribute(new Float32Array(m.n), 1));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, m.ix, m.i), 1)); const look = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); g.setAttribute('look', look);
+  g.setAttribute('ao', new THREE.BufferAttribute(new Uint8Array(buf, m.ao, m.n), 1, true)); g.setIndex(new THREE.BufferAttribute(far ? new Uint16Array(buf, m.lx, m.li) : new Uint16Array(buf, m.ix, m.i), 1)); const look = new THREE.InstancedBufferAttribute(new Float32Array(count), 1); g.setAttribute('look', look);
   const data = new Float32Array(WIDE * count * 4), tex = new THREE.DataTexture(data, WIDE, count, THREE.RGBAFormat, THREE.FloatType);
-  const mesh = new THREE.InstancedMesh(g, skinned(surface({ side: THREE.DoubleSide }), tex, 1), count); mesh.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), tex, 0);
+  const mesh = new THREE.InstancedMesh(g, skinned(surface({ side: THREE.DoubleSide }), tex, 1, { name, layer: m.layer, hue: m.hue }), count); mesh.customDepthMaterial = skinned(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), tex, 0);
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.n = 0; scene.add(mesh);
   const clips = {}; for (const k in m.clips) { const c = m.clips[k]; clips[k] = { ...c, q: new Int16Array(buf, c.q, c.nf * m.par.length * 4), t: new Float32Array(buf, c.t, c.nf * 3) }; }
   const id = Object.fromEntries(m.bones.map((b, i) => [b, i])), piv = m.piv.map(p => new THREE.Vector3(...p));
@@ -33,7 +48,7 @@ function load(name, count, scene) {
 }
 
 export function createActors(scene, counts) {
-  const A = {}; for (const k in counts) if (counts[k]) A[k] = load(k, counts[k], scene);
+  const A = {}; for (const k in counts) if (counts[k]) { A[k] = load(k, counts[k], scene); A[k + '_far'] = load(k, counts[k], scene, true); }
   const eu = new THREE.Euler(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Matrix4();
   function clip(a, name, t) { // sample a recorded move into tq, returns the height bob
     const c = a.clips[name], n = a.tq.length, f = ((t / c.dur) % 1 + 1) % 1 * c.nf, i = Math.floor(f) % c.nf, j = (i + 1) % c.nf, w = f - Math.floor(f), Q = c.q;
@@ -84,8 +99,8 @@ export function createActors(scene, counts) {
   }
   return {
     A, begin() { for (const k in A) A[k].mesh.n = 0; },
-    write(e, t) {
-      const a = A[e.actor], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.was = t;
+    write(e, t, size = 1) { // size: how much of the screen's height this one fills
+      e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.was ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.was = t;
       if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
       for (let i = 0; i < N; i++) { // easing between poses, then down the skeleton
         const l = e.bones[i].slerp(a.tq[i], k), p = a.m.par[i], W = a.wq[i], X = a.wp[i], c = a.piv[i];
@@ -94,9 +109,9 @@ export function createActors(scene, counts) {
         D[o++] = m0; D[o++] = m1; D[o++] = m2; D[o++] = X.x - m0 * c.x - m1 * c.y - m2 * c.z; D[o++] = m3; D[o++] = m4; D[o++] = m5; D[o++] = X.y - m3 * c.x - m4 * c.y - m5 * c.z; D[o++] = m6; D[o++] = m7; D[o++] = m8; D[o++] = X.z - m6 * c.x - m7 * c.y - m8 * c.z;
       }
       const hop = e.st === 'idle' && e.pose === 'volley' ? Math.abs(S(t * 3 + e.phase)) * 0.45 : e.st === 'swim' ? S(t * 2 + e.phase) * 0.08 : 0, f = e.st === 'stuck' ? e.fit : 1;
-      M.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(f)); M.multiply(T.makeTranslation(0, -a.m.h / 2, 0)); a.mesh.setMatrixAt(row, M); a.look.array[row] = 10 + ACTOR_LAYER + a.m.layer + e.look; a.mesh.n++;
+      M.compose(v.set(e.x, e.y + hop + (e.st === 'stuck' ? 0 : e.gy || 0), e.z), e.q, s.set(e.wx, e.wy, e.wx).multiplyScalar(f)); M.multiply(T.makeTranslation(0, -a.m.h / 2, 0)); a.mesh.setMatrixAt(row, M); a.look.array[row] = 10 + e.look; a.mesh.n++;
     },
     flush() { for (const k in A) { const { mesh, tex, look } = A[k]; mesh.count = mesh.n; mesh.visible = mesh.n > 0; if (mesh.n) { mesh.instanceMatrix.needsUpdate = look.needsUpdate = tex.needsUpdate = true; } } },
-    size: k => MAN[k].h, looks: k => MAN[k].looks,
+    size: k => MAN[k].h, looks: k => MAN[k].hue.length,
   };
 }

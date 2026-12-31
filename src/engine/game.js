@@ -408,7 +408,7 @@ function writeEnts(dt) {
       if (!e.person && !e.dog && !e.dirty) continue;
        e.dirty = false;
     }
-    if (e.person || e.dog) { if (inView(e)) crowd.write(e, clock); continue; }
+    if (e.person || e.dog) { if (inView(e)) { const dx = e.x - camera.position.x, dy = e.y - camera.position.y, dz = e.z - camera.position.z; crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); } continue; }
     if (!e.mesh) continue; const k = e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1);
     m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
   }
