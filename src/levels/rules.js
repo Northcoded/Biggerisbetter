@@ -12,6 +12,7 @@ const gary = ents.find(e => e.person && L.people[e.i].gary), fin = ents.find(e =
     function start() { topple = 0.001; tower.st = 'topple'; sfx.creak(); sfx.whistle(); say(guard, 'Oh no no no no', 3); guard.scared = true; tower.bz = tower.z; }
 // Loose in the high street. Everything that isn't the ground is coming with you.
 function step(dt) {
+  cfg.tick?.(dt, api);
   if (!towerDown) return; if (!inTown && !topple && ball.z < L.wall - ball.r * 0.55) { inTown = true; rush = RUSH; town.smash.flood(); api.banner(cfg.smash); sfx.siren(); sfx.rumble(); }
   if (!inTown) return; town.smash.step(dt, ball, { grab: api.uproot, bump: api.bump }, !!phase);
   if (rush > 0 && !phase && (rush -= dt) <= 0) { rush = 0; phase = 'climb'; ft = 0; flew = false; sfx.fever(); api.banner(cfg.climb); }

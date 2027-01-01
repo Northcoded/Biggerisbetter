@@ -24,6 +24,7 @@ export const snowLevel = {
   createRules: makeRules({
     smash: 'Smash the village!', climb: 'Up the mountain!', rest: [4, -108], time: 8.2, perch: 3.9, leap: 2.4,
     look: (k, b) => [4, 40 + Math.max(0, b.y - 66) * 0.85, -112], camera: (k, tall) => [16 + k * 2, 40, -52 + 14 * tall],
+    tick(dt, api) { api.world.rink.step(dt, api); },
     entity(e, dt, { world, ball }) { if (e.type !== 'cannon' || e.st !== 'idle' || Math.abs(e.x - ball.x) > 24 || Math.random() > dt * 9) return; const s = Math.sin(e.yaw), c = Math.cos(e.yaw); world.spray(e.x + s * 0.9, 1.7, e.z + c * 0.9, s * 6 + Math.random(), 3.5 + Math.random() * 2, c * 6 + Math.random(), 0.06, 0xffffff); },
   }),
 };

@@ -16,6 +16,8 @@ function chamfer(x, y, z, c) {
   for (const i of S) for (const j of S) for (const k of S) { const s = [i, j, k]; tri(pt(s, 0), pt(s, 1), pt(s, 2)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); return g;
 }
+// Up the mountain they build with logs.
+function log() { const g = new THREE.CylinderGeometry(0.17, 0.17, BW * 1.01, PHONE ? 8 : 10, 1).rotateZ(Math.PI / 2).toNonIndexed(); return g; }
 export function createBricks(scene, huts, L) {
   const list = [], hutsOut = [];
   for (const h of huts) {
@@ -26,7 +28,7 @@ export function createBricks(scene, huts, L) {
       const add = (x, z, turn) => {
         if (z > 0 && !turn && Math.abs(x) < 0.7 && row < 6) return; // doorway
         list.push(null); const b = { H, row, x: h.x + x, y: BH / 2 + row * BH, z: h.z + z, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn ? Math.PI / 2 : 0), st: REST, i: list.length - 1, vx: 0, vy: 0, vz: 0, turn };
-        b.color = base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.12); if (row === h.rows - 1 || row === 0) b.color.lerp(new THREE.Color(0xfff6e2), 0.75);
+        b.color = base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.12); if (!L.frozen && (row === h.rows - 1 || row === 0)) b.color.lerp(new THREE.Color(0xfff6e2), 0.75);
         list[b.i] = b; H.bricks.push(b);
       };
       for (let k = 0; k < nx + (off ? 1 : 0); k++) { const x = -hw + BW / 2 + k * BW - off; for (const s of [-1, 1]) add(x, s * hd, false); }
@@ -37,7 +39,7 @@ export function createBricks(scene, huts, L) {
     for (const b of H.bricks) if (b.sup && !b.sup.length) b.sup = null; // lintels over the door hold themselves
     H.hw = hw; H.hd = hd + BD / 2; hutsOut.push(H);
   }
-  const mesh = new THREE.InstancedMesh(chamfer(BW * 0.97, BH * 0.95, BD * 0.97, 0.03), surface({ fixed: 4 }), list.length);
+  const mesh = new THREE.InstancedMesh(L.frozen ? log() : chamfer(BW * 0.97, BH * 0.95, BD * 0.97, 0.03), surface({ fixed: 4 }), list.length);
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const put = b => mesh.setMatrixAt(b.i, m.compose(p.set(b.x, b.y, b.z), b.q, one));

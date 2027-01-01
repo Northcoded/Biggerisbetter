@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { sandTex, PHONE } from './look.js';
 import { createWater, GLSL } from './water.js';
-const CELL = 0.1, NX = 1024, NZ = 512, TILE = 64, X0 = -NX * CELL / 2, Z0 = -31.6, TX = NX / TILE, TZ = NZ / TILE;
+import { GL } from './hill.js';
+const CELL = 0.1, TILE = 64, Z0 = -31.6; let NX = 1024, NZ = 512, X0, TX, TZ; // a beach is wide, a ski run is long
 const REPOSE = 0.062; // steepest step between neighbouring cells: about 32 degrees, like dry sand
 
 export function createGround(scene, renderer, L, time) {
+  [NX, NZ] = L.cells || [1024, 512]; X0 = -NX * CELL / 2; TX = NX / TILE; TZ = NZ / TILE;
   const H = new Float32Array(NX * NZ), half = new Uint16Array(NX * NZ), dirty = new Set(), dug = new Set(), loose = new Map();
   const tex = new THREE.DataTexture(half, NX, NZ, THREE.RedFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 2; tex.needsUpdate = true;
   const tileData = new Uint16Array(TILE * TILE), tile = new THREE.DataTexture(tileData, TILE, TILE, THREE.RedFormat, THREE.HalfFloatType); tile.unpackAlignment = 2;
@@ -62,7 +64,7 @@ export function createGround(scene, renderer, L, time) {
   const water = createWater({ scene, time, tex, H, NX, NZ, cell: CELL, x0: X0, z0: Z0, bed, seaZ: L.sea, touch, frozen: L.frozen }), tW = { value: water.texture }, hole = { value: new THREE.Vector4(0, 0, 0, 0) };
   const plane = (x0, z0, x1, z1, nx, nz) => { const q = new THREE.PlaneGeometry(1, 1, nx, nz), p = q.attributes.position, N = q.attributes.normal; for (let i = 0; i < p.count; i++) { p.setXYZ(i, x0 + (p.getX(i) + 0.5) * (x1 - x0), 0, z0 + (0.5 - p.getY(i)) * (z1 - z0)); N.setXYZ(i, 0, 1, 0); } return q; };
   const mat = material(L, time, tex, waves, info, tW, hole), fine = material(L, time, tex, waves, info, tW, null), add = (q, m) => { const o = new THREE.Mesh(q, m); o.receiveShadow = true; o.frustumCulled = false; scene.add(o); return o; };
-  add(plane(X0, Z0, X1, Z1, PHONE ? 128 : 256, PHONE ? 64 : 128), mat); add(plane(-160, Z0, X0, 56, 10, 30), mat); add(plane(X1, Z0, 160, 56, 10, 30), mat); add(plane(X0, Z1, X1, 56, 40, 14), mat);
+  const fineness = PHONE ? 0.8 : 0.4, far1 = Math.max(56, Z1 + 30), rows = L.frozen ? 64 : 30; add(plane(X0, Z0, X1, Z1, NX * CELL / fineness, NZ * CELL / fineness), mat); add(plane(-160, Z0, X0, far1, L.frozen ? 40 : 10, rows), mat); add(plane(X1, Z0, 160, far1, L.frozen ? 40 : 10, rows), mat); add(plane(X0, Z1, X1, far1, 40, 14), mat);
   const PN = PHONE ? 150 : 230, patch = add(plane(-PN / 2, -PN / 2, PN / 2, PN / 2, PN, PN), fine);
   function follow(x, z, r) { const s = r < 0.6 ? 0.1 : r < 1.2 ? 0.15 : r < 2.2 ? 0.2 : 0.3, half = PN / 2 * s, px = Math.round(x / s) * s, pz = Math.round((z - half * 0.22) / s) * s; patch.scale.set(s, 1, s); patch.position.set(px, 0, pz); hole.value.set(px, pz, half - 0.12, half - 0.12); }
   const waterAt = water.at;
@@ -73,28 +75,27 @@ export function createGround(scene, renderer, L, time) {
     crumble(dt); follow(x, Math.max(z, L.wall + 8), r); if ((swash -= dt) <= 0) { swash = 7 + Math.random() * 5; if (!L.frozen && !water.surging) water.surge(0.1 + Math.random() * 0.1, 1.6); }
     for (let i = 0; i < 3; i++) if (waves[i].w > 0) { waves[i].z += dt; if (waves[i].z * info[i].x > info[i].y) waves[i].w = 0; }
     // The tide slowly smooths what it reaches, one strip at a time: a few seconds in the surf, much longer up the beach.
-    if (L.frozen) { if (z > L.sea - 1) return water.update(dt); return water.update(dt); }
+    if (L.frozen) return water.update(dt);
     const w = 32, i0 = sweep * w, jt = Math.floor(cz(L.sea - 4)); sweep = (sweep + 1) % (NX / w); let any = false; for (let j = jt; j < NZ; j++) { const z = Z0 + (j + 0.5) * CELL, k0 = 1 - 0.006 - 0.07 * THREE.MathUtils.smoothstep(z, L.sea - 1.5, L.sea + 3); for (let i = i0; i < i0 + w; i++) { const k = j * NX + i; if (H[k] > 0.002 || H[k] < -0.002) { H[k] *= k0; any = true; } else H[k] = 0; } }
     if (any) touch(i0, jt, i0 + w - 1, NZ - 1); if (height(x, z) < -0.05) water.dig(x, z); water.update(dt);
   }
   const src = new THREE.Box2(new THREE.Vector2(0, 0), new THREE.Vector2(TILE, TILE)), dst = new THREE.Vector2();
   function upload() { let n = 0; for (const t of dirty) { if (n++ > 6) break; dirty.delete(t); const a = t % TX * TILE, b = Math.floor(t / TX) * TILE; for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) tileData[j * TILE + i] = THREE.DataUtils.toHalfFloat(H[(b + j) * NX + a + i]); tile.needsUpdate = true; renderer.copyTextureToTexture(tile, tex, src, dst.set(a, b)); } }
   renderer.initTexture(tex);
-  return { x0: X0, z0: Z0, dug, floor: (x, z) => height(x, z) + bed(z), heap, water, waterAt, height, press, dent, ripple, update, upload, waves, info };
+  return { x0: X0, z0: Z0, tx: TX, tz: TZ, H, NX, cell: CELL, touch, dug, floor: (x, z) => height(x, z) + bed(z), heap, water, waterAt, height, press, dent, ripple, update, upload, waves, info };
 }
 
-// Snow: blue in the hollows, glitter on top, and if you dig far enough, last summer's grass.
-const SNOW = () => `{ float gr=s3.r*.6+s1.r*.4, lowv=smoothstep(-.10,-.17,h0+(gr-.5)*.09); vec3 snow=mix(vec3(.70,.79,.94),vec3(.86,.905,.97),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); snow*=mix(1.,s2.r*2.,.07)*mix(vec3(1.),vec3(.50,.68,.97),clamp(cave*7.,0.,.95)+packed_*.28)*(1.+clamp(-cave*2.,0.,.07));
-          vec3 grass=mix(vec3(.20,.27,.07),vec3(.36,.31,.13),smoothstep(.35,.65,gr))*mix(1.,s3.r*2.,.5); diffuseColor.rgb=mix(snow,grass,lowv); float tw=fract(sin(dot(floor(P*26.),vec2(12.99,78.23)))*43758.5); glint=step(.985,tw)*smoothstep(.42,.12,length(fract(P*26.)-.5))*pow(.5+.5*sin(tw*900.+dot(cameraPosition.xz,vec2(5.3,7.1))+uT*1.5),8.)*(1.-lowv)*smoothstep(26.,8.,distance(cameraPosition.xz,P));
-          float k=ICE(P); ice=smoothstep(0.,.03,k); vec3 deep=mix(vec3(.16,.42,.56),vec3(.38,.66,.78),s2.r*.9+.25*sin(P.x*.5+sin(P.y*.7))); vec2 j=P*.55+(s2.gb-.5)*1.6, c0=floor(j); float d1=9.,d2=9.; for(int a=-1;a<2;a++) for(int b=-1;b<2;b++){ vec2 g=c0+vec2(float(a),float(b)); vec2 o=g+fract(sin(vec2(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3))))*43758.5)-j; float q=dot(o,o); if(q<d1){ d2=d1; d1=q; } else d2=min(d2,q); }
-          float cr=smoothstep(.05,.0,sqrt(d2)-sqrt(d1))*smoothstep(.35,.6,s1.r+.1), sc=smoothstep(.985,1.,sin(P.x*3.+sin(P.y*.8)*5.+s2.r*4.))*.35; vec3 ic=mix(deep,vec3(.86,.95,1.),clamp(cr*.65+sc+smoothstep(.55,.8,s2.r)*.25,0.,1.)); ic=mix(ic,vec3(.95,.98,1.),smoothstep(.10,.0,k)*.8); diffuseColor.rgb=mix(diffuseColor.rgb,ic,ice); glint*=1.-ice; }`;
+// Snow: blue in the hollows and glitter on top. However deep you dig, it is snow all the way down.
+const SNOW = () => `{ vec3 snow=mix(vec3(.72,.805,.945),vec3(.87,.91,.97),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); snow*=mix(1.,s2.r*2.,.06); snow*=mix(vec3(1.),vec3(.60,.76,.99),clamp(cave*5.,0.,.8)); snow=mix(snow,vec3(.56,.72,.95),packed_*.55); snow=mix(snow,vec3(.42,.62,.92),smoothstep(-.14,-.45,h0)*.5); snow*=1.+clamp(-cave*2.,0.,.08);
+          float comb=.5+.5*sin(P.x*16.); comb=mix(comb,.5,smoothstep(.25,.7,fwidth(P.x)*2.6)); float groom=smoothstep(7.5,6.,abs(P.x-sin(P.y*.06)*5.))*(1.-smoothstep(-.004,-.03,h0))*(1.-smoothstep(.01,.05,h0)); snow*=1.-groom*(.05+.07*comb);
+          diffuseColor.rgb=snow; float tw=fract(sin(dot(floor(P*26.),vec2(12.99,78.23)))*43758.5); glint=step(.985,tw)*smoothstep(.42,.12,length(fract(P*26.)-.5))*pow(.5+.5*sin(tw*900.+dot(cameraPosition.xz,vec2(5.3,7.1))+uT*1.5),8.)*smoothstep(26.,8.,distance(cameraPosition.xz,P)); }`;
 function material(L, time, tex, waves, info, tW, hole) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 }), head = `uniform sampler2D tH; uniform vec4 uW[3],uI[3];
     float gH(vec2 p){ vec2 q=(p-vec2(${X0.toFixed(3)},${Z0.toFixed(3)}))/vec2(${(NX * CELL).toFixed(3)},${(NZ * CELL).toFixed(3)}); if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.) return 0.; return texture2D(tH,q).r; }
-    float gW(vec2 p){ float s=0.; for(int i=0;i<3;i++) if(uW[i].w>0.){ float d=distance(p,uW[i].xy),f=uW[i].z*uI[i].x,k=(d-f)/uI[i].z; s+=uW[i].w*exp(-k*k)*(1.-smoothstep(0.,uI[i].y,d)); } return s; }`;
+    float gW(vec2 p){ float s=0.; for(int i=0;i<3;i++) if(uW[i].w>0.){ float d=distance(p,uW[i].xy),f=uW[i].z*uI[i].x,k=(d-f)/uI[i].z; s+=uW[i].w*exp(-k*k)*(1.-smoothstep(0.,uI[i].y,d)); } return s${L.rink ? `*smoothstep(1.,1.12,length((p-vec2(${L.rink.x.toFixed(1)},${L.rink.z.toFixed(1)}))/vec2(${L.rink.rx.toFixed(1)},${L.rink.rz.toFixed(1)})))` : ''}; }`;
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { tSand: { value: sandTex }, uT: time, tH: { value: tex }, uW: { value: waves }, uI: { value: info }, tW, uHole: hole || { value: new THREE.Vector4() } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;' + head).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 vp=(modelMatrix*vec4(position,1.)).xz; transformed.y+=-FZ*clamp((vp.y-${(L.sea + 1.5).toFixed(1)})*.3,0.,4.)+(gH(vp)*2.+gH(vp+vec2(.16,.07))+gH(vp+vec2(-.07,.16))+gH(vp+vec2(-.16,-.07))+gH(vp+vec2(.07,-.16)))/6.+gW(vp); wP=vec3(vp.x,transformed.y,vp.y);'.replace('${(L.sea + 1.5).toFixed(1)}', (L.sea + 1.5).toFixed(1)).replace('-FZ*', L.frozen ? '-0.*' : '-'));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; uniform vec4 uHole; uniform sampler2D tSand,tW; uniform float uT; float wet,glint=0.,ice=0.; vec3 sN,gN;' + head + GLSL(X0, Z0) + (L.iceGLSL || ''))
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; varying vec2 hG;' + (L.frozen ? '' : GL()) + head).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 vp=(modelMatrix*vec4(position,1.)).xz; transformed.y+=-FZ*clamp((vp.y-${(L.sea + 1.5).toFixed(1)})*.3,0.,4.)+(gH(vp)*2.+gH(vp+vec2(.16,.07))+gH(vp+vec2(-.07,.16))+gH(vp+vec2(-.16,-.07))+gH(vp+vec2(.07,-.16)))/6.+gW(vp); wP=vec3(vp.x,transformed.y,vp.y); { vec2 hO=(modelMatrix*vec4(0.,0.,0.,1.)).xz; float h0=HILL(vp); transformed.y+=h0-(dot(hO,hO)<1e-6?h0:HILL(hO)); hG=vec2(HILL(vp+vec2(.4,0.))-HILL(vp-vec2(.4,0.)),HILL(vp+vec2(0.,.4))-HILL(vp-vec2(0.,.4)))/.8; }'.replace('${(L.sea + 1.5).toFixed(1)}', (L.sea + 1.5).toFixed(1)).replace('-FZ*', L.frozen ? '-0.*' : '-'));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; varying vec2 hG; uniform vec4 uHole; uniform sampler2D tSand,tW; uniform float uT; float wet,glint=0.,ice=0.; vec3 sN,gN;' + head + GLSL(X0, Z0))
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 P=wP.xz; ${hole ? 'if(abs(P.x-uHole.x)<uHole.z&&abs(P.y-uHole.y)<uHole.w) discard;' : ''} diffuseColor.rgb*=mix(vec3(.888,.687,.423),vec3(.768,.571,.352),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); float e=.09,h0=gH(P); vec2 G=vec2(gH(P+vec2(e,0.))-gH(P-vec2(e,0.)),gH(P+vec2(0.,e))-gH(P-vec2(0.,e)))/(2.*e); vec4 q4=vec4(gH(P+vec2(.24,0.)),gH(P-vec2(.24,0.)),gH(P+vec2(0.,.24)),gH(P-vec2(0.,.24))); G=G*.75+vec2(q4.x-q4.y,q4.z-q4.w)/.48*.25; float cave=dot(q4,vec4(.25))-h0;
         G+=vec2(gW(P+vec2(.1,0.))-gW(P-vec2(.1,0.)),gW(P+vec2(0.,.1))-gW(P-vec2(0.,.1)))/.2; gN=vec3(-G.x,0.,-G.y)*1.15; float packed_=smoothstep(-.015,-.09,h0), loose=smoothstep(.01,.07,h0);
@@ -102,11 +103,12 @@ function material(L, time, tex, waves, info, tW, hole) {
         diffuseColor.rgb*=mix(vec3(1.),vec3(.70,.63,.56),packed_)*mix(1.,1.05,loose);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.42),clamp(cave*7.,0.,.85))*(1.+clamp(-cave*3.2,0.,.16)); // creases darken, crests catch the light
         ${L.frozen ? SNOW() : ''}
-        wet=${L.frozen ? '0.*' : ''}smoothstep(-4.2,-.4,P.y-(${L.sea}.+sin(P.x*.3)*.5+sin(P.x*.11+1.)*.8)); { vec4 A; levelA(P,A); wet=max(wet,${L.frozen ? '0.' : 'A.b*.95'}); }
-        diffuseColor.rgb*=mix(1.,.72,wet)*(1.-.13*smoothstep(.55,.95,.5+.25*(sin(P.x*.09+uT*.16+sin(P.y*.07))+sin(P.y*.11-uT*.07+sin(P.x*.06+1.3))))); // cloud shadows, passing over
+        wet=${L.frozen ? '0.*' : ''}smoothstep(-4.2,-.4,P.y-(${L.sea}.+sin(P.x*.3)*.5+sin(P.x*.11+1.)*.8)); { vec4 A; levelA(P,A); wet=max(wet,A.b*.95); } ${L.frozen ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.72,.88),wet*.75);' : ''}
+        diffuseColor.rgb*=mix(1.,${L.frozen ? '.95' : '.72'},wet)*(1.-.13*smoothstep(.55,.95,.5+.25*(sin(P.x*.09+uT*.16+sin(P.y*.07))+sin(P.y*.11-uT*.07+sin(P.x*.06+1.3))))); // cloud shadows, passing over
         sN=vec3((s1.gb*2.-1.)*.3*(1.-packed_*.85)*(1.-loose*.6)+(s2.gb*2.-1.)*.4*(1.-packed_*.6)+(s3.gb*2.-1.)*(.22+loose*.4),0.)*(1.-wet*.8);`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>' + (L.frozen ? '\n{ float warm=max(0.,gl_FragColor.r-gl_FragColor.b*.955); gl_FragColor.r-=warm; gl_FragColor.g-=max(0.,gl_FragColor.g-gl_FragColor.b*.985); gl_FragColor.rgb+=warm*.25; }' : '')) // whatever the sun says, snow never looks like sand
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(.95,.32,wet),.07,ice);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.9,.97,1.)*glint*1.6;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(0.,1.,0.)+(gN+vec3(sN.x,0.,-sN.y))*(1.-ice*.93)),0.)).xyz);'); };
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(-hG.x,1.,-hG.y)+gN+vec3(sN.x,0.,-sN.y)),0.)).xyz);'); };
   return m;
 }

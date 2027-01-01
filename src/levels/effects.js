@@ -1,14 +1,15 @@
 // Light and everything that flies about: grains, puffs, smoke and fireworks. Shared by every level.
 import * as THREE from 'three';
 import { PHONE } from '../look.js';
+import { up, GL } from '../hill.js';
 
 export function createEffects(scene, L, ground, time, { light = 0xfff0dc, power = 3.1, fog = 0xd5e6e6 } = {}) {
-  scene.fog = new THREE.Fog(fog, 80, 420);
+  scene.fog = new THREE.Fog(fog, L.frozen ? 110 : 80, L.frozen ? 520 : 420);
   const sun = new THREE.DirectionalLight(light, power);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
   // The engine talks about sand. On snow, anything sandy comes out as snow.
-  const coldCol = c => { const r = c >> 16, g = (c >> 8) & 255, b = c & 255; return r > g && g > b && r - b < 120 && b > 95 && r > 200 ? (c & 1 ? 0xe6f0ff : 0xffffff) : c; }, dress = L.frozen ? c => coldCol(c) : c => c;
+  const coldCol = c => { const r = c >> 16, g = (c >> 8) & 255, b = c & 255; return r > g && g > b && r - b < 150 && b > 90 && r > 190 ? (c & 1 ? 0xe6f0ff : 0xffffff) : c; }, dress = L.frozen ? c => coldCol(c) : c => c;
   // Particles
   const N = PHONE ? 700 : 1100, pts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ emissive: 0x332211 }), N), ps = Array.from({ length: N }, () => ({ life: 0 }));
   pts.frustumCulled = false; scene.add(pts); let pi = 0; const m = new THREE.Matrix4(), col = new THREE.Color(), pq = new THREE.Quaternion(), pv = new THREE.Vector3(), psv = new THREE.Vector3();
@@ -24,14 +25,14 @@ export function createEffects(scene, L, ground, time, { light = 0xfff0dc, power 
   // Slow, hanging clouds (dust, smoke, steam) and firework bursts.
   const SM = 170, sg = new THREE.InstancedBufferGeometry(), sq = new THREE.PlaneGeometry(1, 1); sg.index = sq.index; sg.setAttribute('position', sq.attributes.position); const sa = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4), sc2 = new THREE.InstancedBufferAttribute(new Float32Array(SM * 4), 4); sg.setAttribute('at', sa); sg.setAttribute('tint', sc2);
   const smoke = Array.from({ length: SM }, () => ({ life: 0 })); let si = 0;
-  const soft = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: `attribute vec4 at,tint; varying vec2 u; varying vec4 c; varying float s; void main(){ u=position.xy; c=tint; s=float(gl_InstanceID)*1.7; vec4 p=viewMatrix*vec4(at.xyz,1.); float a=s+at.y*.4; p.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*at.w; gl_Position=projectionMatrix*p; }`,
+  const soft = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: `${GL()} attribute vec4 at,tint; varying vec2 u; varying vec4 c; varying float s; void main(){ u=position.xy; c=tint; s=float(gl_InstanceID)*1.7; vec4 p=viewMatrix*vec4(at.x,at.y+HILL(at.xz),at.z,1.); float a=s+at.y*.4; p.xy+=mat2(cos(a),-sin(a),sin(a),cos(a))*position.xy*at.w; gl_Position=projectionMatrix*p; }`,
     fragmentShader: `varying vec2 u; varying vec4 c; varying float s; float h(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main(){ vec2 p=u*4.+s*7.; float f=n(p)*.5+n(p*2.2)*.3+n(p*4.7)*.2; float a=smoothstep(.5,.08,length(u)+(f-.5)*.34)*c.a; if(a<.01) discard; gl_FragColor=vec4(c.rgb*(.72+f*.5+u.y*.0),a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
  }` })); soft.frustumCulled = false; soft.renderOrder = 6; soft.userData.noInk = true; scene.add(soft);
   function cloud(x, y, z, n, size, spread, colors, rise = 1) {
-    while (n-- > 0) { const p = smoke[si], t = Math.random() * 6.28, s = Math.sqrt(Math.random()) * spread; si = (si + 1) % SM; p.x = x + Math.cos(t) * s * 0.4; p.y = y; p.z = z + Math.sin(t) * s * 0.4; p.vx = Math.cos(t) * s * 0.7; p.vz = Math.sin(t) * s * 0.7; p.vy = rise * (0.5 + Math.random() * 0.8); p.s = size * (2.4 + Math.random() * 2.2); p.life = p.max = 1.3 + Math.random() * 1.6; col.set(dress(colors[Math.random() * colors.length | 0])); p.r = col.r; p.g = col.g; p.b = col.b; }
+    while (n-- > 0) { const p = smoke[si], t = Math.random() * 6.28, s = Math.sqrt(Math.random()) * spread; si = (si + 1) % SM; p.x = x + Math.cos(t) * s * 0.4; p.y = y; p.z = z + Math.sin(t) * s * 0.4; p.vx = Math.cos(t) * s * 0.7; p.vz = Math.sin(t) * s * 0.7; p.vy = rise * (0.5 + Math.random() * 0.8); p.s = size * (2.4 + Math.random() * 2.2); p.life = p.max = 1.3 + Math.random() * 1.6; col.set(dress(colors[Math.random() * colors.length | 0])); p.r = col.r; p.g = col.g; p.b = col.b; if (L.frozen && col.b > 0.4) { p.r *= 0.9; p.b *= 1.12; } }
   }
   function burst(x, y, z, size, power, color) {
     for (let i = 0; i < 42; i++) { const p = ps[pi], a = i * 2.4, h = 1 - (i + 0.5) / 21, q = Math.sqrt(1 - h * h), s = power * (0.85 + Math.random() * 0.3); p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * q * s; p.vy = h * s; p.vz = Math.sin(a) * q * s; p.g = 2.5; p.drag = 1.8; p.s = size; p.life = p.max = 1 + Math.random() * 0.6; pts.setColorAt(pi, col.set(i % 5 ? color : 0xffffff).multiplyScalar(PHONE ? 1.5 : 3.5)); pi = (pi + 1) % N; }
@@ -44,7 +45,7 @@ export function createEffects(scene, L, ground, time, { light = 0xfff0dc, power 
     { let activeSmoke=false; for (let i = 0; i < SM; i++) { const p = smoke[i]; if (p.life <= 0) { sa.setW(i, 0); continue; } activeSmoke=true; p.life -= dt; const k = 1 - Math.max(0, p.life) / p.max, dr = 1 - 1.3 * dt; p.vx *= dr; p.vz *= dr; p.x += (p.vx + 0.5) * dt; p.y += p.vy * dt; p.z += p.vz * dt; sa.setXYZW(i, p.x, p.y, p.z, p.s * (0.45 + k * 1.3)); sc2.setXYZW(i, p.r, p.g, p.b, 0.42 * Math.min(1, k * 6) * (1 - k)); } soft.visible=activeSmoke; if(activeSmoke)sa.needsUpdate = sc2.needsUpdate = true; }
     const e = 9 + r * 13, sh = sun.shadow.camera;
     if (Math.abs(sh.right - e) > e * 0.04) { sh.left = sh.bottom = -e; sh.right = sh.top = e; sh.near = 1; sh.far = 160; sun.shadow.normalBias = 2 * e / sun.shadow.mapSize.x * 3.2; sun.shadow.bias = -0.0009; sh.updateProjectionMatrix(); }
-    sun.target.position.set(x, 0, z - r * 2); sun.position.set(x - 40, 34, z - r * 2 + 24);
+    const y = up(x, z - r * 2); sun.target.position.set(x, y, z - r * 2); sun.position.set(x - 40, y + 34, z - r * 2 + 24);
   }
   function setQuality(level) {
     const size=[512,1024,2048][level];

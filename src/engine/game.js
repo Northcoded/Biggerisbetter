@@ -16,6 +16,7 @@ import { createGags } from './gags.js';
 import { createShow, CHAOS } from './show.js';
 import { createPowers, mouthful, POWERS } from './powers.js';
 import { FEVER_TIME, feverAt, digest, chainWindow, chainWorth, nearlyBig } from './rewards.js';
+import { up, slope } from '../hill.js';
 import { createVinyl, vinyl } from '../vinyl.js';
 import { createSnowball, roll } from '../snowball.js';
 import * as sfx from '../audio.js';
@@ -30,7 +31,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: PHONE, powerPrefer
 let pixel = Math.min(devicePixelRatio, PHONE ? 2.25 : 1.75); renderer.setPixelRatio(pixel);
 renderer.info.autoReset = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, L.frozen ? 620 : 400);
 const world = level.createWorld(scene, L, renderer), sand = world.ground, bricks = createBricks(scene, L.huts, L), input = createInput(canvas);
 
 // ---------- Ball
@@ -210,10 +211,10 @@ function drift(e, dt) {
 const pokeV = new THREE.Vector3(), pokeRay = new THREE.Raycaster(), flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function poke(p) {
   let hit = null, bd = 1e9; const px = innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
-  for (const e of grid.query(ball.x, ball.z, 18 + ball.r * 12, swirlList)) { if (/stuck|hidden|perch|topple|hang|cling|towed/.test(e.st) || e.isGate || (!e.mesh && !e.person && !e.dog)) continue; pokeV.set(e.x, e.y + (e.gy || 0), e.z); const D = camera.position.distanceTo(pokeV); pokeV.project(camera); if (pokeV.z > 1) continue; const d = Math.hypot((pokeV.x * 0.5 + 0.5) * innerWidth - p.x, (-pokeV.y * 0.5 + 0.5) * innerHeight - p.y) - Math.min(70, e.long * 0.7 * px / D); if (d < 24 && d < bd) { bd = d; hit = e; } }
+  for (const e of grid.query(ball.x, ball.z, 18 + ball.r * 12, swirlList)) { if (/stuck|hidden|perch|topple|hang|cling|towed/.test(e.st) || e.isGate || (!e.mesh && !e.person && !e.dog)) continue; pokeV.set(e.x, e.y + (e.gy || 0) + up(e.x, e.z), e.z); const D = camera.position.distanceTo(pokeV); pokeV.project(camera); if (pokeV.z > 1) continue; const d = Math.hypot((pokeV.x * 0.5 + 0.5) * innerWidth - p.x, (-pokeV.y * 0.5 + 0.5) * innerHeight - p.y) - Math.min(70, e.long * 0.7 * px / D); if (d < 24 && d < bd) { bd = d; hit = e; } }
   if (!hit && p.tap) return false; const dot = document.createElement('i'); dot.className = 'poke'; dot.style.left = p.x + 'px'; dot.style.top = p.y + 'px'; document.body.append(dot); setTimeout(() => dot.remove(), 500);
-  pokeRay.setFromCamera(pokeV.set(p.x / innerWidth * 2 - 1, 1 - p.y / innerHeight * 2, 0), camera); const g = pokeRay.ray.intersectPlane(flat, new THREE.Vector3());
-  if (!hit) { if (g && g.z > L.wall && g.distanceTo(ball) < 60) { const r = 0.4 + ball.r * 0.25; if (sand.waterAt(g.x, g.z) > 0.03 || g.z > L.sea) { sfx.splash(0.4); world.puff(g.x, 0.1, g.z, 10, 0.06 + r * 0.05, 3, [0xffffff, 0xbdf3ee]); } else { sfx.crunch(0.5); sand.dent(g.x, g.z, r, r * 0.22); world.puff(g.x, 0.1, g.z, 6, 0.05 + r * 0.05, 2.4, [0xf0d8b0, 0xe3c7a0]); } blast(g.x, g.z, r * 2.5 + 0.8, 3); for (const H of bricks.huts) if (Math.abs(g.x - H.x) < H.w / 2 + 0.6 && Math.abs(g.z - H.z) < H.d / 2 + 0.8) bricks.punch(g.x, 0.8, g.z, 1, 0, -2); } return true; }
+  pokeRay.setFromCamera(pokeV.set(p.x / innerWidth * 2 - 1, 1 - p.y / innerHeight * 2, 0), camera); flat.constant = -up(ball.x, ball.z); const g = pokeRay.ray.intersectPlane(flat, new THREE.Vector3());
+  if (!hit) { if (g && g.z > L.wall && Math.hypot(g.x - ball.x, g.z - ball.z) < 60) { const r = 0.4 + ball.r * 0.25; if (sand.waterAt(g.x, g.z) > 0.03 || g.z > L.sea) { sfx.splash(0.4); world.puff(g.x, 0.1, g.z, 10, 0.06 + r * 0.05, 3, [0xffffff, 0xbdf3ee]); } else { sfx.crunch(0.5); sand.dent(g.x, g.z, r, r * 0.22); world.puff(g.x, 0.1, g.z, 6, 0.05 + r * 0.05, 2.4, [0xf0d8b0, 0xe3c7a0]); } blast(g.x, g.z, r * 2.5 + 0.8, 3); for (const H of bricks.huts) if (Math.abs(g.x - H.x) < H.w / 2 + 0.6 && Math.abs(g.z - H.z) < H.d / 2 + 0.8) bricks.punch(g.x, 0.8, g.z, 1, 0, -2); } return true; }
   tally['Things poked'] = (tally['Things poked'] || 0) + 1; world.burst(hit.x, hit.y + hit.hy + 0.1, hit.z, 0.03 + hit.long * 0.03, 2.4 + hit.long, pick([0xffc21f, 0xff6ad5, 0x35d0ff])); if (hit.dog) sfx.bark(); else if (hit.T?.mover === 'gull') sfx.squawk(); else if (/duck/.test(hit.type)) sfx.squeak(); else sfx.boing(1.5 / (0.7 + hit.long));
   if (hit.type === 'cart') gags.burst(hit); if (hit.type === 'castle') { crumbled.add(hit); return true; } if (hit.T?.boom) { ignite(hit); return true; }
   const dx = ball.x + ball.vx * 0.7 - hit.x, dz = ball.z + ball.vz * 0.7 - hit.z, d = Math.hypot(dx, dz) || 1, heavy = 1 / Math.max(1, Math.sqrt((hit.m || 0.2) * 0.7)), t = 0.55 + d * 0.035, k = Math.min(1, 16 / d) * heavy / t; if (hit.type === 'palm') shakeTree(hit); if (ROOTS[hit.type] > 5) { hit.wob = 1; hit.wt = 0; hit.dirty = true; return true; }
@@ -353,13 +354,16 @@ function moveBall(dt) {
   const ice = L.ice && !ball.air && ball.z > L.wall ? Math.min(1, Math.max(0, L.ice(ball.x, ball.z) * 6)) : 0, wet = rules.isWet(ball) ? 0.55 : 1 + ice * 0.3, response = driveResponse(ball) * (1 - ice * 0.74), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * fx.speed * (ball.air ? ball.meteor ? 0.7 : 0.3 : 1));
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
   ball.ice = ice; if (ice > 0.5 && !ball.onIce) { sfx.whoosh(); if (Math.random() < 0.5) sfx.boing(1.6); } ball.onIce = ice > 0.5;
-  if (L.frozen && playing && !ball.air && !ice && ball.r < 3) { const v = Math.hypot(ball.vx, ball.vz), fresh = sand.height(ball.x + ball.vx * 0.1, ball.z + ball.vz * 0.1) > -0.05 ? 1 : 0.25; ball.grown *= 1 + dt * Math.min(1, v / 5) * fresh * 0.016; } // a snowball gathers snow
+  if (L.frozen && playing && !ball.air && !ice && ball.r < 3) { const v = Math.hypot(ball.vx, ball.vz), fresh = sand.height(ball.x + ball.vx * 0.1, ball.z + ball.vz * 0.1) > -0.05 ? 1 : 0.25; ball.grown *= 1 + dt * Math.min(1, v / 5) * fresh * 0.05; } // a snowball gathers snow
   if (rules.isWet(ball) && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = rules.isWet(ball);
-  ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
+  const tip = L.frozen && ball.z > L.wall ? slope(ball.z) : 0, pull = -tip * (15 + r * 7), coast = L.frozen && !ix && !iz && !ball.air ? 0.35 : 1; // the hill has its own ideas about how fast you should go
+  ball.vx += (ix * top * wet - ball.vx) * k * coast; ball.vz += (iz * top * wet + (ball.air ? 0 : pull) * (coast < 1 ? 2 : 1) - ball.vz) * k * coast;
   if ((i.hop || hopNext) && playing && !ball.air) { hopNext = false; ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)) * (0.8 + 0.2 * response); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
   i.hop = false; if (i.pokes?.length) { for (const p of i.pokes) if (state === 'play' && !poke(p) && playing && !ball.air) hopNext = true; i.pokes.length = 0; }
   const ox = ball.x, oz = ball.z; ball.x += ball.vx * dt; ball.z += ball.vz * dt;
-  if (ball.air) { const g = ball.glide > 0 && ball.vy < 1.2; if (ball.glide > 0) ball.glide -= dt; ball.vy -= (g ? 2.2 : 16) * dt; if (g) ball.vy = Math.max(ball.vy, -1.4); ball.y += ball.vy * dt; if (ball.y <= r + ball.gnd) { const hit = -ball.vy; ball.y = r + ball.gnd; ball.vy = 0; ball.air = false; slam(hit); } } else if (ball.y > r + ball.gnd + 0.03) { ball.vy -= 16 * dt; ball.y = Math.max(r + ball.gnd, ball.y + ball.vy * dt); } else { ball.y = r + ball.gnd; ball.vy = 0; }
+  if (L.frozen && playing) { const drop = up(ball.x, ball.z) - up(ox, oz); if (ball.air) ball.y -= drop; else { // in the air the ground falls away beneath you; over a lip, fast enough, you leave it
+      const rise = drop / dt, was = ball.climb ?? rise; if (was - rise > 16 * dt * 1.15 && was - rise < 30 && Math.hypot(ball.vx, ball.vz) > 5) { ball.fly = (ball.fly || 0) + (was - rise); if (ball.fly > 1.1) { ball.air = true; ball.vy = Math.max(was, rise + 1.5) + 1.2 + Math.min(3, r); ball.fly = 0; ball.squash = -0.14; ball.leapt = true; sfx.whoosh(); } } else ball.fly = Math.max(0, (ball.fly || 0) - dt * 4); ball.climb = was + (rise - was) * Math.min(1, dt * 14); } }
+  if (ball.air) { const g = ball.glide > 0 && ball.vy < 1.2; if (ball.glide > 0) ball.glide -= dt; ball.vy -= (g ? 2.2 : 16) * dt; if (g) ball.vy = Math.max(ball.vy, -1.4); ball.y += ball.vy * dt; if (ball.y <= r + ball.gnd) { const hit = -ball.vy + (L.frozen ? (up(ball.x, ball.z) - up(ox, oz)) / dt : 0); ball.climb = undefined; ball.y = r + ball.gnd; ball.vy = 0; ball.air = false; slam(hit); } } else if (ball.y > r + ball.gnd + 0.03) { ball.vy -= 16 * dt; ball.y = Math.max(r + ball.gnd, ball.y + ball.vy * dt); } else { ball.y = r + ball.gnd; ball.vy = 0; }
   sinkIn(dt);
 
   const brickHit = bricks.block(ball), boundaryHit = rules.boundBall(ball, ox, oz);
@@ -513,7 +517,7 @@ function moveEnts(dt) {
       const scary = !(e.treat > 0) && (r > 0.5 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
       if (e.st === 'buried') e.scared = scary;
       else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; if (!e.b && !e.wasSea) bodies.add(e, 'led'); e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
-      if (e.st === 'flee') { if (d > r * 3 + 9 && !(e.soak > 0)) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = (e.soak > 0 && d > r * 2 + 2 ? L.frozen ? 0 : Math.PI : Math.atan2(dx, dz)) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
+      if (e.st === 'flee') { if (d > r * 3 + 9 && !(e.soak > 0)) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = (e.soak > 0 && d > r * 2 + 2 ? Math.PI : Math.atan2(dx, dz)) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
     } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { if (e.T.mover === 'gull' && !e.burn) { takeOff(e, dx, dz); continue; } const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' || e.T.waddles ? a : a + 1.57; if (e.T.waddles) { e.wob = 0.5; e.wt = clock + e.phase; } if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
     if (e.dog && e.st === 'idle') dogLife(e, dt, d, dx, dz);
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
@@ -550,7 +554,7 @@ let bounce = 0;
 const fwd = new THREE.Vector3(), frustum = new THREE.Frustum(), ballV = new THREE.Sphere();
 // On screen, or close enough to throw a shadow onto it, and big enough to notice.
 function inView(e) {
-  if (e.st === 'hidden') return false; const pad = e.long + 3.5; ballV.center.set(e.x, e.y, e.z); ballV.radius = pad;
+  if (e.st === 'hidden') return false; const pad = e.long + 3.5; ballV.center.set(e.x, e.y + up(e.x, e.z), e.z); ballV.radius = pad;
   return frustum.intersectsSphere(ballV) && e.long / camera.position.distanceTo(ballV.center) > 0.0045;
 }
 function updateAttachments(dt) {
@@ -569,23 +573,25 @@ function updateAttachments(dt) {
   bounce = Math.min(r * 0.14, low * 0.45); ball.lift += (bounce - ball.lift) * Math.min(1, dt * 12);
   for (const b of bricks.stuck) b.d += (r + 0.1 - b.d) * Math.min(1, dt * 22);
 }
+// Flat things lie along the slope; trees, signs and snowmen stand up straight.
+const UPRIGHT = /palm|umbrella|castle|gate|tower|fence|loo|phone|arch|net|line|tent|stall|gnome|chalk|roof|crab|gull|horse|bust|cart|volley/, q3 = new THREE.Quaternion(), qL = new THREE.Quaternion(), vL = new THREE.Vector3(), lean = z => qL.setFromUnitVectors(UP, vL.set(0, 1, -slope(z)).normalize());
 function writeEnts(dt) {
   shimmer.value = 0.5 + 0.5 * Math.sin(clock * 5.5);
   for (const e of near) { e.near = Math.min(1, e.near + dt * 2.5); e.col.copy(e.tint).addScalar(2); e.dirty = true; if (Math.random() < dt * 0.9) world.spray(e.x + (Math.random() - 0.5) * e.foot, e.y + e.hy, e.z + (Math.random() - 0.5) * e.foot, 0, 2 + Math.random(), 0, 0.02 + e.long * 0.02, 0xffe14a); }
   crowd.begin(); frustum.setFromProjectionMatrix(m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift;
   // Anything big that wanders between the lens and the action ducks out of sight, and pops back up once it is out of the way.
-  camera.getWorldDirection(fwd); const cam = camera.position, reach = (fwd.x * (ball.x - cam.x) + fwd.y * (ball.y - cam.y) + fwd.z * (ball.z - cam.z)) * 0.56, film = rules.active;
+  camera.getWorldDirection(fwd); const cam = camera.position, reach = (fwd.x * (ball.x - cam.x) + fwd.y * (ball.y + up(ball.x, ball.z) - cam.y) + fwd.z * (ball.z - cam.z)) * 0.56, film = rules.active;
   for (const e of ents) {
     if (e.st === 'hidden' && !e.dirty) continue;
-    if (e.st !== 'stuck' && e.long > 0.16) { const dx = e.x - cam.x, dy = e.y - cam.y, dz = e.z - cam.z, near2 = dx * dx + dy * dy + dz * dz < (reach + e.long) ** 2; if (near2 || e.shy) { const deep = fwd.x * dx + fwd.y * dy + fwd.z * dz, want = !film && near2 && deep < reach + e.long * 0.5 && e.long > reach * 0.05 && !/towed|cling/.test(e.st) ? 1 : 0, was = e.shy || 0; e.shy = Math.abs(want - was) < 0.02 ? want : was + (want - was) * Math.min(1, dt * 11); if (e.shy !== was) e.dirty = true; } } else if (e.shy) { e.shy = 0; e.dirty = true; }
+    if (e.st !== 'stuck' && e.long > 0.16) { const dx = e.x - cam.x, dy = e.y + up(e.x, e.z) - cam.y, dz = e.z - cam.z, near2 = dx * dx + dy * dy + dz * dz < (reach + e.long) ** 2; if (near2 || e.shy) { const deep = fwd.x * dx + fwd.y * dy + fwd.z * dz, want = !film && near2 && deep < reach + e.long * 0.5 && e.long > reach * 0.05 && !/towed|cling/.test(e.st) ? 1 : 0, was = e.shy || 0; e.shy = Math.abs(want - was) < 0.02 ? want : was + (want - was) * Math.min(1, dt * 11); if (e.shy !== was) e.dirty = true; } } else if (e.shy) { e.shy = 0; e.dirty = true; }
     if (e.st !== 'stuck') {
       if (!e.person && !e.dog && !e.dirty) continue;
        e.dirty = false;
     }
-    if (e.person || e.dog) { if (!(e.shy > 0.98) && inView(e)) { const dx = e.x - camera.position.x, dy = e.y - camera.position.y, dz = e.z - camera.position.z; crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); } continue; }
+    if (e.person || e.dog) { if (!(e.shy > 0.98) && inView(e)) { const dx = e.x - camera.position.x, dy = e.y + up(e.x, e.z) - camera.position.y, dz = e.z - camera.position.z, y0 = e.y, on = e.st === 'stuck'; if (L.frozen) { if (on) e.y += up(ball.x, ball.z) - up(e.x, e.z); else if (/lie|tumble/.test(e.st)) { q3.copy(e.q); e.q.premultiply(lean(e.z)); } } crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); e.y = y0; if (L.frozen && !on && /lie|tumble/.test(e.st)) e.q.copy(q3); } continue; }
     if (!e.mesh) continue; const k = (e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1 - (e.shy || 0))) * (e.near ? 1 + 0.035 * e.near * Math.sin(clock * 11 + e.phase * 7) : 1);
-    m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
+    m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? L.frozen ? up(ball.x, ball.z) - up(e.x, e.z) : 0 : e.gy), e.z), !L.frozen || e.st === 'stuck' || UPRIGHT.test(e.type) ? e.q : q3.copy(e.q).premultiply(lean(e.z)), v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
   }
   crowd.flush(); cloth.draw();
   for (const k in meshes) { // pack the visible ones at the front of each batch and draw only those
@@ -602,7 +608,7 @@ function writeEnts(dt) {
     mesh.count = n; mesh.visible = n > 0;
     if(matrixDirty)M.needsUpdate=true; if(colorDirty)C.needsUpdate=true;
   }
-  for (const b of bricks.stuck) { v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y, ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
+  for (const b of bricks.stuck) { v1.copy(b.dir).applyQuaternion(ball.q).multiplyScalar(b.d); bricks.setMatrix(b, m1.compose(v2.set(ball.x + v1.x, cy + v1.y + (L.frozen ? up(ball.x, ball.z) - up(ball.x + v1.x, ball.z + v1.z) : 0), ball.z + v1.z), q1.copy(ball.q).multiply(b.lq), one)); }
   bricks.flush();
 
 }
@@ -617,8 +623,9 @@ function placeCam(dt) {
   look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9 + Math.max(0, ball.gnd) + Math.max(0, ball.y - ball.gnd - ball.r * 2) * 0.55, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
   const side = rules.inTown ? 52 : L.half - 5 - D * 0.16; // clear of the rocks at either end
   camAt.set(THREE.MathUtils.clamp(look.x, -side, side), look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
+  const here = L.frozen ? up(look.x, look.z) : 0, film2 = cine; if (L.frozen) { const c = camera.position, there = Math.max(up(c.x, c.z) * (1 - film2) + here * film2, 0); c.y += here + Math.max(0, there - here) * (menu ? 0.55 : 0.42); }
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
-  if (menu) camera.lookAt(v1.copy(look).setY(look.y + (tall > 1 ? 0.34 : 0.3))); else camera.lookAt(look); // on the title, tip up: sky behind the logo, crowd below it, ball below them
+  if (menu) camera.lookAt(v1.copy(look).setY(here + look.y + (tall > 1 ? 0.34 : 0.3))); else camera.lookAt(v1.copy(look).setY(look.y + here)); // on the title, tip up: sky behind the logo, crowd below it, ball below them
 }
 function hud(dt) {
   const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 9 ? Math.min(1, comboT * 2) : 0; if (combo > 9 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? '×2' : '×' + combo; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';
@@ -629,7 +636,7 @@ function hud(dt) {
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
   const placed = []; for (const s of says) { // bubbles sit above whoever is talking, never on the ball or each other
-    if (s.t <= 0) continue; s.t -= dt; const on = s.on || s.e.st === 'stuck'; if (on) v1.set(ball.x, ball.y + ball.r * 1.35, ball.z); else v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z); v1.project(camera);
+    if (s.t <= 0) continue; s.t -= dt; const on = s.on || s.e.st === 'stuck'; if (on) v1.set(ball.x, ball.y + ball.r * 1.35, ball.z); else v1.set(s.e.x, s.e.y + (s.e.st === 'lie' ? 0.6 : 1.25), s.e.z); v1.y += up(v1.x, v1.z); v1.project(camera);
     const w = s.w / 2, x = THREE.MathUtils.clamp((v1.x * 0.5 + 0.5) * innerWidth, w + 10, innerWidth - w - 10); let y = (-v1.y * 0.5 + 0.5) * innerHeight - 12; const seen = v1.z < 1 && Math.abs(v1.x) < 1.05; for (const o of placed) if (Math.abs(o.x - x) < o.w + w + 6 && Math.abs(o.y - y) < 40) y = o.y - 40; if (seen) placed.push({ x, y, w });
     const pop = Math.min(1, (s.max - s.t) * 9); s.el.style.opacity = s.t > 0 && seen && y > 130 ? 1 : 0; s.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(pop * (1 + 0.25 * Math.sin(pop * Math.PI))).toFixed(3)}) rotate(${(Math.sin(clock * 9) * 1.6).toFixed(2)}deg)`; }
 }
@@ -654,7 +661,7 @@ function draw(dt) {
   const s = ball.squash * Math.cos(clock * 24), r = ball.r * (1 + ball.pulse); ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
   // Squash along world up while keeping the roll.
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
-  placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
+  placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).setY(ballMesh.position.y + up(ball.x, ball.z)).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
   writeEnts(dt); gags.draw(clock); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
   world.update(dt, ball.x, ball.z, r, camera.position, ball); hud(dt); post.render();
 }

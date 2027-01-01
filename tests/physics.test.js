@@ -111,10 +111,11 @@ test('the ski resort has everything the rules need, and nobody standing on the s
     assert.equal(has('tower'), 1); assert.equal(has('loo'), 1); assert.ok(has('castle') > 8 && has('cart') > 0 && has('ducky') > 20); assert.equal(L.people.filter(p => p.guard).length, 1);
     for (const p of [...L.props, ...L.people]) { assert.ok(Number.isFinite(p.x + p.z)); if (!p.hidden && !['star', 'shell'].includes(p.type)) assert.ok(Math.hypot(p.x - L.start[0], p.z - L.start[1]) > 1.5, 'clear start: ' + (p.type || p.label)); }
     for (const p of L.people) if (p.scene) assert.ok(L.scenes[p.scene], p.scene); }
-  assert.ok(iceAt(25, 1) > 0 && iceAt(0, 24) > 0 && iceAt(0, 8) < 0);
+  assert.ok(iceAt(0, 57) > 0 && iceAt(0, 30) < 0);
 });
-test('an avalanche runs the length of the resort and then settles', () => {
-  const H = new Float32Array(1024 * 512), f = createFlow({ H, NX: 1024, x0: -51.2, z0: -31.6, bed: () => 0, seaZ: 29, frozen: true }); let far = -99; f.slide(0.5, 2.6);
-  for (let i = 0; i < 30 * 9; i++) { f.step(1 / 30); for (let z = -30; z < 27; z += 1) if (f.at(0, z) > 0.08) far = Math.max(far, z); } assert.ok(far > 0, 'reached ' + far);
-  for (let i = 0; i < 30 * 30; i++) f.step(1 / 30); let left = 0; for (let z = -30; z < 27; z++) left = Math.max(left, f.at(0, z)); assert.ok(left < 0.02, 'left ' + left);
+test('an avalanche comes down the hill after you, and a broken rink floods what is below it', async () => {
+  const { raise, up } = await import('../src/hill.js'), { SLOPES, RINK } = await import('../src/levels/snow.js'); raise(SLOPES); assert.ok(up(0, 112) > 22 && up(0, 112) < 45 && up(0, -40) === 0 && Math.abs(up(0, 53) - up(0, 61)) < 0.1);
+  const make = () => createFlow({ H: new Float32Array(512 * 1536), NX: 512, NZ: 1536, x0: -25.6, z0: -31.6, bed: () => 0, seaZ: 123, frozen: true }), low = f => { let m = 999; for (let z = 120; z > -30; z--) for (const x of [-8, 0, 8]) if (f.at(x, z) > 0.03) m = z; return m; };
+  const f = make(); f.slide(1.1, 3.6, 100); let far = 999; for (let i = 0; i < 30 * 7; i++) { f.step(1 / 30); far = Math.min(far, low(f)); } assert.ok(far < 60, 'avalanche reached ' + far); for (let i = 0; i < 30 * 25; i++) f.step(1 / 30); assert.equal(low(f), 999);
+  const w = make(); w.flood(RINK.x, RINK.z, RINK.rx, RINK.rz, 0.35, 5); far = 999; for (let i = 0; i < 30 * 9; i++) { w.step(1 / 30); far = Math.min(far, low(w)); } assert.ok(far < 20, 'flood reached ' + far); assert.ok(w.at(0, 75) < 0.03, 'not uphill');
 });
