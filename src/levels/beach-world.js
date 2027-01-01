@@ -1,9 +1,10 @@
 // Scenery, light, water, sand trails and particles.
 import * as THREE from 'three';
-import { part, build, setSurf, box, cyl } from '../props.js';
+import { part, build, setSurf, box } from '../props.js';
 import { surface , PHONE } from '../look.js';
 import { createGround } from '../ground.js';
-import { toy, hero } from '../models.js';
+import { toy } from '../models.js';
+import { createTown } from './beach-town.js';
 
 export function createWorld(scene, L, renderer) {
   scene.fog = new THREE.Fog(0xd5e6e6, 80, 420);
@@ -12,18 +13,6 @@ export function createWorld(scene, L, renderer) {
   scene.add(sun, sun.target);
 
   const time = { value: 0 };
-  // The town feels it too: a thump runs up the street and everything hops as it passes.
-  const lively = [], alive = (mesh, hop, squash, lean, extra) => { const a = mesh.instanceMatrix.array; lively.push({ mesh, hop, squash, lean, base: a.slice(), extra }); return mesh; }, jm = new THREE.Matrix4(), jl = new THREE.Matrix4(), je = new THREE.Euler(), jq = new THREE.Quaternion(), jp = new THREE.Vector3(), js = new THREE.Vector3(); let thump = null, cars = null, alarm = 0, blink = -1, stare = 0; const PAINT = [0x4aa8b8, 0xf2705a, 0xffc02e, 0xa6dcc2, 0xf58fb0].map(c => new THREE.Color(c)), lit = new THREE.Color();
-  function jolt(power, x, z) { if (thump && thump.t < 0.7 && thump.p >= power) return false; thump = { t: 0, p: Math.min(1, power * 1.5), x, z }; if (power < 0.4 || alarm > -6) return false; alarm = 2.6; return true; } // true: somebody's car alarm has gone off
-  function town(dt, x, z, r) {
-    alarm -= dt; if (cars && alarm > -0.4) { const b = alarm > 0 ? Math.floor(alarm * 5) % 2 : 0; if (b !== blink) { blink = b; for (let i = 0; i < 5; i++) cars.setColorAt(i, lit.copy(PAINT[i]).multiplyScalar(b && i % 2 === 0 ? 2.2 : 1)); cars.instanceColor.needsUpdate = true; } }
-    stare += ((r > 0.9 ? 1 : 0) - stare) * Math.min(1, dt); if (thump && (thump.t += dt) > 3.4) thump = null;
-    for (const l of lively) { if (!thump && !(l.extra && stare > 0.01) && !l.moved) continue; const b = l.base, a = l.mesh.instanceMatrix.array, n = b.length / 16; l.moved = !!thump;
-      for (let i = 0; i < n; i++) { const o = i * 16, X = b[o + 12], Z = b[o + 14]; let hop = 0, sq = 0, lean = 0, yaw = 0; if (thump) { const t = thump.t - Math.hypot(X - thump.x, Z - thump.z) / 75; if (t > 0) { const k = thump.p * Math.exp(-t * 2.6); hop = Math.abs(Math.sin(t * 8)) * k * l.hop; sq = Math.sin(t * 16) * k * l.squash; lean = Math.sin(t * 9 + i) * k * l.lean; } }
-        if (l.extra) { const now = Math.atan2(b[o + 8], b[o]), d = Math.atan2(x - X, z - Z) - now; yaw = Math.atan2(Math.sin(d), Math.cos(d)) * stare; const h = Math.sin(time.value * 1.3 + i * 5.7); if (h > 0.93) hop += Math.sin((h - 0.93) / 0.07 * 3.14159) * 0.16; } // sheep: watching you, and not reassured
-        jl.compose(jp.set(0, hop, 0), jq.setFromEuler(je.set(0, yaw, lean)), js.set(1 - sq * 0.5, 1 + sq, 1 - sq * 0.5)); jm.fromArray(b, o).multiply(jl).toArray(a, o); }
-      l.mesh.instanceMatrix.needsUpdate = true; }
-  }
   const ground = createGround(scene, renderer, L, time);
 
   // Sea with rolling foam
@@ -47,32 +36,8 @@ export function createWorld(scene, L, renderer) {
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, 65); scene.add(sea);
 
   // ---- Sea wall, and the seaside town behind it
-  const hill = (x, z) => THREE.MathUtils.smoothstep(-z, 62, 130) * (17 + 6 * Math.sin(x * 0.021 + 1) + 4 * Math.sin(x * 0.053 + z * 0.03) + 1.5 * Math.sin(x * 0.13 + z * 0.09)), bend = x => Math.sin(x * 0.045) * 4, plot = x => Math.floor(x / 30), row = (x, z) => Math.floor((-76 + bend(x) - z) / 20), FIELDS = [0x8fb35a, 0xb9c765, 0x7da853, 0xd8c96e, 0x9cbf62, 0xa7c98a, 0xc7b45f];
   const solid = [], wx = 60 - L.gap, bx = (x, y, z) => new THREE.BoxGeometry(x, y, z), put = (g, c, x, y, z, rx, ry, rz) => solid.push(part(g, c, x, y, z, rx, ry, rz));
-  { const g = new THREE.PlaneGeometry(420, 120, 120, 34); g.rotateX(-Math.PI / 2); g.translate(0, 0, L.wall - 88); const p = g.attributes.position, C = new Float32Array(p.count * 3), a = new THREE.Color(0x7f9a55), k = new THREE.Color(); // green hills, cut into fields
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, hill(x, z) - 0.05); k.set(FIELDS[Math.abs(plot(x) * 5 + row(x, z) * 3) % FIELDS.length]).lerp(a, 0.25 + 0.2 * Math.sin(x * 0.17 + z * 0.23)).toArray(C, i * 3); }
-    g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; scene.add(m); }
-  { // Hedges, trees, sheep, and an ancient chalk giant with an ice cream
-    const lots = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, z, s, ry, sy = s, up = 0], i) => { o.position.set(x, hill(x, z) + up, z); o.rotation.set(0, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.computeBoundingSphere(); scene.add(m); return m; }, R = i => Math.abs(Math.sin(i * 91.7) * 43758.5) % 1, clear = (x, z) => Math.abs(x - 4) > 15 || z > -79 || z < -109;
-    const hedge = []; for (let x = -126; x <= 126; x += 2.3) for (let k = 0; k < 4; k++) { const z = -76 - k * 20 + bend(x); if (clear(x, z)) hedge.push([x, z, 1.25 + R(x + k) * 0.5, x, 0.95, 0.35]); } for (let c = -4; c <= 4; c++) for (let z = -72; z > -138; z -= 2.3) { const x = c * 30; if (clear(x, z)) hedge.push([x, z, 1.25 + R(z + c) * 0.5, z, 0.95, 0.35]); }
-    const bush = new THREE.IcosahedronGeometry(1, 0); bush.setAttribute('normal', bush.attributes.position.clone()); // twenty faces, shaded round
-    lots(bush, hedge, new THREE.MeshStandardMaterial({ color: 0x5b8f4a, roughness: 1 }));
-    const trees = [], sheep = []; for (let i = 0; i < 70; i++) { const x = (R(i) * 2 - 1) * 130, z = -72 - R(i + 200) * 66; if (clear(x, z)) trees.push([x, z, 2.6 + R(i + 50) * 2.2, i]); } for (let i = 0; i < 34; i++) { const x = (R(i + 7) * 2 - 1) * 74, z = -80 - R(i + 90) * 46; sheep.push([x, z, 2.1, (R(i + 31) - 0.5) * 1.6]); }
-    const hm = surface({ vertexColors: true }); alive(lots(toy('h_tree'), trees, hm), 0.06, 0.08, 0.1); alive(lots(toy('h_sheep'), sheep, hm), 0.9, 0.12, 0, true);
-    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.strokeStyle = g.fillStyle = '#fffdf2'; g.lineWidth = 17; g.lineCap = g.lineJoin = 'round'; const path = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
-    g.beginPath(); g.ellipse(226, 98, 58, 62, 0, 0, 7); g.stroke(); path([176, 88], [214, 88]); path([238, 88], [276, 88]); g.beginPath(); g.arc(200, 97, 9, 0, 7); g.arc(256, 97, 9, 0, 7); g.fill(); path([206, 132], [250, 132]); // face: unmoved since the Bronze Age
-    path([196, 160], [150, 200], [136, 300], [160, 352], [292, 352], [316, 300], [302, 200], [258, 160]); path([152, 204], [88, 268], [104, 330]); path([302, 204], [358, 236], [394, 196]); path([184, 354], [172, 470], [128, 476]); path([266, 354], [280, 470], [326, 476]); path([150, 318], [302, 318]);
-    path([366, 150], [394, 226], [424, 150], [366, 150]); g.beginPath(); g.arc(395, 112, 37, 0, 7); g.stroke(); g.beginPath(); g.arc(395, 62, 9, 0, 7); g.fill();
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const pg = new THREE.PlaneGeometry(27, 28, 22, 24); pg.rotateX(-Math.PI / 2); pg.translate(4, 0, -93.5); const q = pg.attributes.position; for (let i = 0; i < q.count; i++) q.setY(i, hill(q.getX(i), q.getZ(i)) + 0.45); pg.computeVertexNormals(); scene.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.12, polygonOffset: true, polygonOffsetFactor: -4 }))); }
-  setSurf(4); const W0 = L.wall;
-  put(bx(260, 0.1, 7), 0xe3d3bd, 0, 0.0, W0 - 5); put(bx(260, 0.16, 0.4), 0xf3eadb, 0, 0.03, W0 - 8.6); put(bx(260, 0.06, 8), 0x6d6a6c, 0, -0.02, W0 - 12.6); put(bx(260, 0.12, 3.4), 0xd9c8b2, 0, 0.0, W0 - 18.3);
-  setSurf(0); for (let i = -20; i <= 20; i++) put(bx(2.2, 0.02, 0.18), 0xf4efe2, i * 5, 0.03, W0 - 12.6);
-  // The street: four characters, repainted so no two neighbours match.
-  { const H = { h_pink: [11.5, 0.965, [0, 0.62, 0.42, 0.12]], h_chippy: [8.4, 0.33, [0, 0.72, 0.5]], h_hotel: [14.5, 0.125, [0, 0.84]], h_blue: [13, 0.58, [0, 0.36, 0.55, 0.78]] }, row = ['h_blue', 'h_pink', 'h_chippy', 'h_pink', 'h_blue', 'h_hotel', 'h_pink', 'h_chippy', 'h_blue', 'h_pink'], at = {}, seen = {}; let x = -76;
-    for (let i = 0; x < 76; i++) { const n = row[i % row.length], [h, wall, looks] = H[n], g = at[n]?.g || hero(n, h, true), w = g.boundingBox.max.x * 2, k = 0.94 + Math.abs(Math.sin(i * 7.3)) * 0.12, l = at[n] ||= { g, list: [], paint: [] }; seen[n] = (seen[n] ?? -1) + 1; l.list.push([x + w * k / 2, 0, W0 - 20 - g.boundingBox.max.z * k, k]); l.paint.push(wall, looks[seen[n] % looks.length]); x += w * k + (i % 5 === 4 ? 1.6 : 0.05); }
-    const mat = surface({ vertexColors: true, repaint: true }); for (const n in at) { const { g, list, paint } = at[n]; g.setAttribute('paint', new THREE.InstancedBufferAttribute(new Float32Array(paint), 2)); const m = new THREE.InstancedMesh(g, mat, list.length), M = new THREE.Matrix4(); list.forEach(([a, b, c, k], i) => m.setMatrixAt(i, M.makeScale(k, k, k).setPosition(a, b, c))); m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); alive(m, 0.45, 0.07, 0.018); } }
-  setSurf(0); for (let i = -7; i <= 7; i++) { if (!i) continue; const x = i * 8.5; put(cyl(0.05, 0.08, 4.4, 8), 0x3d5a58, x, 2.2, W0 - 8); put(cyl(0.16, 0.24, 0.35, 8), 0x3d5a58, x, 0.18, W0 - 8); put(new THREE.SphereGeometry(0.24, 12, 8), 0xfff3d6, x, 4.55, W0 - 8); }
-  setSurf(4);
+  setSurf(4); const W0 = L.wall, town = createTown({ scene, L, time, cloud });
   for (const s of [-1, 1]) {
     solid.push(part(box(wx, 2.4, 1.6), 0xe6d2b8, s * (L.gap + wx / 2), 1.2, L.wall - 0.8), part(box(wx + 0.2, 0.28, 2.1), 0xf6ead6, s * (L.gap + wx / 2), 2.52, L.wall - 0.8), part(box(1.7, 4.1, 1.7), 0xe6d2b8, s * (L.gap + 0.85), 2.05, L.wall - 0.8), part(box(2.05, 0.26, 2.05), 0xf6ead6, s * (L.gap + 0.85), 4.2, L.wall - 0.8), part(new THREE.SphereGeometry(0.72, 24, 16), 0xf6ead6, s * (L.gap + 0.85), 4.95, L.wall - 0.8));
   }
@@ -80,8 +45,6 @@ export function createWorld(scene, L, renderer) {
   // Boulders pile up into headlands either side.
   const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = !PHONE; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m; };
   const rm = surface({ vertexColors: true }), A = [], B = [], C = [];
-  alive(inst(build([toy('palm_far')]), Array.from({ length: 12 }, (_, i) => [(i - 5.5) * 11 + Math.sin(i * 5) * 2, 0, W0 - 6.6, 1 + (i % 3) * 0.12, i * 1.9]).filter(p => Math.abs(p[0]) > L.gap + 2).map(p => [p[0], p[4] > 0 ? 3 * p[3] : 3, p[2], p[3], p[4]]), surface({ vertexColors: true, side: THREE.DoubleSide })), 0.1, 0.03, 0.16);
-  { cars = inst(toy('car_far'), [-34, -21, 16, 29, 44].map((x, i) => [x, 0, W0 - 15.2, 1, Math.PI / 2 + (i % 2) * Math.PI]), rm); for (let i = 0; i < 5; i++) cars.setColorAt(i, PAINT[i]); alive(cars, 0.7, 0.1, 0.09); }
   for (const s of [-1, 1]) for (let i = 0; i < 16; i++) { const z = L.wall + 1 + i * 3.7, k = 1 + (i * 7 % 5) * 0.16; A.push([s * (L.half + 3.6 + (i % 3) * 1.1), -0.6, z, 1.05 * k, i * 1.9, 0, 0.62 * k]); { const low = THREE.MathUtils.smoothstep(z, -8, 12); B.push([s * (L.half + 10.5), 0.2 - low * 0.4, z + 1.6, 1.9 * k, i * 2.7, 0, 1.35 * k * (1 - low * 0.6)]); } if (i % 2) C.push([s * (L.half + 1.2 + (i % 3) * 0.4), -0.15, z + 0.7, 0.42 + (i % 4) * 0.1, i * 3.1]); }
   inst(toy('rock_far', 3.4), A, rm); inst(toy('rock2_far', 2.4), B, rm); inst(toy('rock', 2.1), C, rm);
   // Dune grass along the edges
@@ -118,7 +81,7 @@ export function createWorld(scene, L, renderer) {
     pts.instanceColor.needsUpdate = true;
   }
   function update(dt, x, z, r, cam) {
-    time.value += dt; town(dt, x, z, r); ground.upload(); sea.material.uniforms.up.value += (Math.max(0, ground.water.level - 0.03) - sea.material.uniforms.up.value) * Math.min(1, dt * 5);
+    time.value += dt; town.update(dt, x, z, r); ground.upload(); sea.material.uniforms.up.value += (Math.max(0, ground.water.level - 0.03) - sea.material.uniforms.up.value) * Math.min(1, dt * 5);
     let activeParticles=false;
     for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; activeParticles=true; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; { const f = p.z < L.sea + 2 ? ground.height(p.x, p.z) + p.s * 0.3 : 0.02; if (p.y < f) { p.y = f; p.vx *= 0.7; p.vz *= 0.7; p.vy = 0; } } pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
     pts.visible=activeParticles; if(activeParticles)pts.instanceMatrix.needsUpdate = true;
@@ -135,5 +98,5 @@ export function createWorld(scene, L, renderer) {
     sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
     sun.shadow.needsUpdate=true;
   }
-  return { spray, jolt, update, ground, puff, cloud, burst, setQuality };
+  return { spray, jolt: town.jolt, update, ground, puff, cloud, burst, setQuality };
 }
