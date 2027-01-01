@@ -32,6 +32,7 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space. A second per
 - `src/models.js`, `src/models/` - the prop, character and building models, packed small. Most props come from `tools/6-sculpt-toys.mjs`, which sculpts them from rounded shapes.
 - `src/ground.js` - sand you can dent: a 10 cm height grid that gets ploughed, piles up, slumps, ripples and is smoothed by the tide. Objects read it to sink, lean and slide.
 - `src/water.js` - water that really flows: a shallow-water simulation over the same sand, so waves run up the beach and drain back, and anything dug deep enough fills itself. `npm test` checks it.
+- `src/engine/gags.js` - how things go up: people cling on or form a chain, dogs hang by their teeth, umbrellas lift the ball, carts spill ice cream, the toilet stays occupied.
 - `src/engine/show.js` - the surprises (whale, tidal wave, gull, giant crab, ducks and so on) and the Chaos Minute.
 - Reactions live in `game.js` under "Everybody notices" (heads follow the ball, gawkers gather, gulls take off, palms drop bananas) and in `beach-world.js` as `jolt` (the town hops when something heavy lands).
 - `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.

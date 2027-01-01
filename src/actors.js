@@ -12,6 +12,7 @@ const DYES = { white: [0, 1.5, 0, 0.05], black: [0, 0.42, 0, 0.12], burnt: [0, 1
 const WEAR = {
   veil: { bone: 'Head' }, top: { bone: 'Head' }, bow: { bone: 'Spine02' }, specs: { bone: 'Head' }, book: { bone: 'Spine02' }, mirror: { bone: 'Head' }, steth: { bone: 'Spine02' }, guard: { bone: 'Head' }, whistle: { bone: 'Spine02' }, bucket: { bone: 'Head' }, snork: { bone: 'Head' },
   straw: { bone: 'Head', fit: { man: [1.4, -0.05, 1.05], woman: [1.33, -0.01, 1.2], lanky: [1.8, 0, 0.92] } },
+  paper: { bone: 'Spine02' },
   crab: { bone: 'Head', geo: () => scan('crab', 0.3, 0.5, -Math.PI / 2).translate(0, 1.44, 0.27) },
 };
 const buf = bytes(binUrl).buffer, S = Math.sin, WIDE = 33 * 3;
@@ -72,6 +73,8 @@ export function createActors(scene, counts) {
   const legs = (a, x0, z0, x1, z1, k0 = 0, k1 = k0) => { limb(a, 'L_Thigh', 'l', x0, z0); limb(a, 'R_Thigh', 'r', x1, -z1); bend(a, 'L_Calf', k0); bend(a, 'R_Calf', k1); };
   function pose(a, e, t) {
     const p = e.phase, st = e.st, still = () => { for (const x of a.tq) x.identity(); };
+    if (e.reading) { still(); arms(a, -1.0, -0.05, -1.0, -0.05, 0.75 + S(t * 1.7) * 0.05); legs(a, -1.45, 0.2, -1.45, 0.2, 1.45); bend(a, 'Head', 0.22 + S(t * 0.9) * 0.05, S(t * 0.6) * 0.25); return 0; } // some people will not be hurried
+    if (st === 'cling' || st === 'towed') { still(); arms(a, S(t * 15 + p) * 0.12, 2.95, S(t * 14 + p) * 0.12, st === 'cling' ? 2.95 : 2.2 + S(t * 9) * 0.5, 0.05); legs(a, S(t * 17 + p) * 0.9, 0.12, -S(t * 17 + p) * 0.9, 0.12, 0.7 + S(t * 17 + p + 1.2) * 0.6, 0.7 - S(t * 17 + p + 1.2) * 0.6); bend(a, 'Head', -0.5, S(t * 11) * 0.3); return 0; }
     if (st === 'stuck' || st === 'fall') { still(); const f = st === 'fall' ? 1.4 : 0.75 + 0.35 * S(t * 0.7 + p * 3); // bursts of effort, then a breather
       bend(a, 'Waist', S(t * 5 + p) * 0.22 * f, S(t * 3.7 + p) * 0.35 * f, S(t * 4.3 + p * 2) * 0.2 * f); bend(a, 'Head', S(t * 6 + p) * 0.25, S(t * 8.5 + p) * 0.6 * f, S(t * 5 + p) * 0.2);
       arms(a, S(t * 11 + p) * 0.9 * f, 1.9 + S(t * 8 + p) * 0.8 * f, S(t * 12 + p + 2) * 0.9 * f, 1.9 + S(t * 9 + p + 1) * 0.8 * f, 0.5 + S(t * 13 + p) * 0.5, 0.5 + S(t * 14 + p) * 0.5);
@@ -119,7 +122,7 @@ export function createActors(scene, counts) {
   return {
     A, begin() { for (const k in A) A[k].mesh.n = 0; for (const k in wear) wear[k].n = 0; },
     write(e, t, size = 1) { // size: how much of the screen's height this one fills
-      e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.drawnAt ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.drawnAt = t; if (e.gaze && e.actor !== 'dog' && !/stuck|fall|flee|tumble/.test(e.st)) a.tq[a.id.Head].premultiply(q.setFromEuler(eu.set(0, e.gaze, 0)));
+      e.near = size > (e.near ? 0.1 : 0.125); const a = A[e.near ? e.actor : e.actor + '_far'], N = a.tq.length, dt = Math.min(0.1, Math.max(0, t - (e.drawnAt ?? -9))), bob = e.actor === 'dog' ? dogPose(a, e, t, dt) : pose(a, e, t), k = 1 - Math.exp(-dt * 26); e.drawnAt = t; if (e.gaze && e.actor !== 'dog' && !/stuck|fall|flee|tumble|cling|towed/.test(e.st)) a.tq[a.id.Head].premultiply(q.setFromEuler(eu.set(0, e.gaze, 0)));
       if (!e.bones) e.bones = a.tq.map(x => x.clone()); const row = a.mesh.n, D = a.data; let o = row * WIDE * 4; e.bob = (e.bob ?? bob) + (bob - (e.bob ?? bob)) * k;
       for (let i = 0; i < N; i++) { // easing between poses, then down the skeleton
         const l = e.bones[i].slerp(a.tq[i], k), p = a.m.par[i], W = a.wq[i], X = a.wp[i], c = a.piv[i];

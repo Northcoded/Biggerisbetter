@@ -5,7 +5,7 @@ export const LABELS = ['Sunburnt man', 'Local surfer', 'Off-duty accountant', 'M
 // Costumes: [body, dye, things worn].
 const COSTUMES = {
   veil: ['woman', 'white', ['veil']], top: ['lanky', 'black', ['top', 'bow']], registrar: ['woman', 'black', ['specs', 'book']], doctor: ['lanky', 'white', ['mirror', 'steth']],
-  whistle: ['man', null, ['guard', 'whistle']], bucket: ['man', null, ['bucket']], crab: ['lanky', null, ['crab']], snorkel: ['lanky', null, ['snork']], sun: [null, null, ['straw']],
+  whistle: ['man', null, ['guard', 'whistle']], bucket: ['man', null, ['bucket']], crab: ['lanky', null, ['crab']], snorkel: ['lanky', null, ['snork']], sun: [null, null, ['straw']], tache: ['man', null, ['paper']],
 };
 const body = (label, rng) => (/mother|woman|instructor|influencer/i.test(label) ? 'woman' : /surfer|magician|vegan|emails|finger|cousin|friend/i.test(label) ? 'lanky' : /\bman\b|uncle|chef|captain|wrestler|keith|salesman/i.test(label) ? (rng() < 0.65 ? 'man' : 'lanky') : ['man', 'woman', 'lanky', 'woman'][Math.floor(rng() * 4)]);
 

@@ -28,7 +28,7 @@ function tick(dt) {
 }
 
     function onPickup(e) {
-      if (e === loo) { release(looMan, e.x, 1.5, e.z + 1, 1.5, 6.5, 3); say(looMan, 'I was READING!', 2.4); }
+      if (e === loo) { api.seat(looMan, e); }
   if (e === gary || e === fin) { const o = e === gary ? fin : gary; if (o.st !== 'stuck') take(o); }
   if (e === tower) { towerDown = true; openGate(); api.shake(0.9); sfx.fanfare(); toast('THE LIFEGUARD TOWER'); world.puff(e.x, 3, e.z, 60, 0.25, 11, [0xff4438, 0xfff6e2, 0xffc21f, 0x149fd8]); }
     }

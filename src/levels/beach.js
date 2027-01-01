@@ -60,6 +60,7 @@ export function beach(rng) {
   for (let i = 0; i < 9; i++) put('board', 11 + i * 0.85, 9.5 + Math.sin(i * 0.35) * 0.9, Math.PI / 2 - Math.cos(i * 0.35) * 0.35);
   for (const [x, z] of [[-9, 8], [3, -9], [-22, -10]]) [[-0.62, 0], [0, 0], [0.62, 0], [-0.31, 1], [0.31, 1], [0, 2]].forEach(([dx, k]) => put('crate', x + dx, z, 0, { stack: k * 0.455, plain: true }));
   for (let i = 0; i < 12; i++) put('banana', 0, 0, 0, { hidden: true }); // up in the palms
+  for (let i = 0; i < 28; i++) put('cone', 0, 0, 0, { hidden: true }); // in the carts
   for (let i = 0; i < 42; i++) put('ducky', 0, 0, 0, { hidden: true });
   scatter('boat', 4, 2, 4); scatter('palm', 7, 1.2, -17, -8); scatter('cart', 3, 1.7, -9, 4);
   for (let i = 0, t = 0; i < 17 && t < 1400; t++) { // camps
