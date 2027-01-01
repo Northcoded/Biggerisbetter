@@ -1,70 +1,60 @@
-// The ski run: what goes where. You start outside the chalet at the top and everything gets bigger on the way down.
-export const START = 112, TOP = 121;
-// The shape of the hill: [from this z upwards, metres of climb per metre]. Flat run-out, steep, a lip, the rink on its shelf, rollers, the summit.
-export const SLOPES = [[-38, 0], [-20, 0.1], [-4, 0.27], [14, 0.4], [18, 0.02], [24, 0.3], [36, 0.42], [44, 0.1], [46, 0], [68, 0.16], [72, 0.34], [78, 0.44], [82, -0.02], [86, 0.3], [94, 0.36], [98, 0.1], [103, 0.02]];
-export const RINK = { x: 0, z: 57, rx: 15.5, rz: 8.2 };
-export const iceAt = (x, z) => 1 - Math.hypot((x - RINK.x) / RINK.rx, (z - RINK.z) / RINK.rz); // above zero: skates recommended
-export function snow(rng) {
-  const P = [], people = [], taken = [];
-  const rnd = (a, b) => a + rng() * (b - a), free = (x, z, r) => iceAt(x, z) < -0.06 && taken.every(t => Math.hypot(t[0] - x, t[1] - z) > t[2] + r);
-  const put = (type, x, z, yaw = rnd(0, 6.28), extra) => P.push({ type, x, z, yaw, ...extra }), who = (x, z, yaw, extra) => people.push({ x, z, yaw, ...extra });
-  const huts = [ // log cabins, all of them
-    { x: -7.4, z: 98.5, w: 6, d: 4.4, rows: 9, color: 0xa8683a }, { x: 9, z: 96, w: 5, d: 4, rows: 8, color: 0x96582f },
-    { x: -15.5, z: 9, w: 7, d: 5, rows: 12, color: 0xb0703f }, { x: 16, z: -9, w: 6, d: 5, rows: 11, color: 0x9c5e34 } ];
-  huts.forEach((h, i) => { taken.push([h.x, h.z, 4.8]); for (let k = 0; k < 7; k++) put('shard', h.x, h.z, 0, { hidden: true, hutIndex: i }); });
-  taken.push([0, START, 2.2], [0, -28, 8], [0, START - 5, 3.6], [0, START - 10, 2.8]);
+// The run. A kilometre of mountain, stocked as you come down it: fist-sized things at the top, things the size of houses at the bottom.
+export const START = 1000, WALL = -30, RINK = { x: 0, z: 560, rx: 16.5, rz: 19 };
+const smooth = (z, a, b) => { const t = Math.max(0, Math.min(1, (z - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Steep, with long swells, a flat shelf for the rink, and every so often a lip worth leaving the ground for.
+export const SLOPES = (() => { const out = [[-38, 0], [-20, 0.06], [0, 0.16]]; const lips = [90, 190, 300, 410, 500, 680, 780, 880]; for (let z = 20; z < START - 10; z += 10) { let s = 0.225 + 0.06 * Math.sin(z * 0.021) + 0.03 * Math.sin(z * 0.057); for (const l of lips) { if (z >= l && z < l + 10) s = -0.03; else if (z >= l - 30 && z < l) s = 0.42; else if (z >= l + 10 && z < l + 20) s = 0.16; } s *= 1 - smooth(z, RINK.z - 36, RINK.z - 24) * (1 - smooth(z, RINK.z + 14, RINK.z + 26)); out.push([z, s]); } out.push([START - 10, 0.26], [START - 2, 0.05], [START, 0.01]); return out; })();
+// How big you ought to be by now.
+export const expect = z => 0.3 * Math.exp(2.45 * Math.max(0, Math.min(1, (START - z) / (START - 20))) ** 1.05);
+export const iceAt = (x, z) => 1 - Math.hypot((x - RINK.x) / RINK.rx, (z - RINK.z) / RINK.rz);
 
-  // ---- Inside the cabins, with the fire on
-  put('bed', -7.4, 98.5, 0, { hutIndex: 0 }); who(-7.4, 98.3, Math.PI, { st: 'lie', up: 0.55, hut: 0, label: 'Man who is on holiday' }); put('fridge', -5.7, 98, 0, { hutIndex: 0 });
-  put('sofa', 9, 95.6, 0, { hutIndex: 1 }); who(9, 95.8, 0, { pose: 'sit', up: 0.1, hut: 1 }); put('fridge', 10.4, 96.5, -0.5, { hutIndex: 1 });
-  put('tub', -16, 9.2, 0, { hutIndex: 2 }); who(-16, 9, 0, { pose: 'sit', up: 0.25, hut: 2, hat: 'bob', label: 'Man in the bath', scene: 'bath', lines: ['Occupied!', 'Shut the door!'] }); put('sofa', -13.5, 7.8, 0, { hutIndex: 2 }); put('tv', -13.5, 10.1, Math.PI, { hutIndex: 2 }); who(-13.5, 8, 0, { pose: 'sit', up: 0.1, hut: 2, label: 'Man watching the skiing' });
-  put('bed', 15.4, -8.2, 0, { hutIndex: 3 }); who(15.4, -8.4, Math.PI, { st: 'lie', up: 0.55, hut: 3, label: 'Night-shift ski instructor' });
+// What the cupboard holds. Everything is used again and again.
+const POOL = { shell: 46, star: 22, conch: 26, goggles: 14, flop: 16, crab: 30, castle: 24, board: 14, sled: 12, gate: 26, ducky: 24, cannon: 5, boat: 7, car: 8, palm: 54, rock: 30, chalet: 7, yeti: 4, bench: 5, barrel: 10, fish: 7, goal: 2, sign: 8, crate: 10 };
+export function snow() {
+  const props = [], people = []; for (const type in POOL) for (let i = 0; i < POOL[type]; i++) props.push({ type, x: 0, z: 0, yaw: 0, hidden: true });
+  const names = ['Skier, overconfident', 'Woman with the right of way', 'Man on his first red run', 'Off-duty instructor', 'Man called Keith', 'Skier, mostly sideways', 'Someone’s boss', 'Lanky cousin on skis'], lines = ['Coming through!', 'How do you stop?', 'On your left!', 'Is that… following us?', 'Pizza! PIZZA!', 'Not again.', 'I paid for lessons!'];
+  for (let i = 0; i < 40; i++) people.push({ x: 0, z: 0, yaw: 0, st: 'hidden', pose: 'ski', label: names[i % names.length], lines }); for (let i = 0; i < 16; i++) people.push({ x: 0, z: 0, yaw: 0, st: 'hidden', label: i % 3 ? 'Person enjoying the view' : 'Woman with a hot chocolate', lines: ['Is it meant to be that big?', 'I’m sure it’s fine.', 'Should someone say something?', 'Lovely snow.'] });
+  return { start: [0, START], start_r: 0.3, half: 44, run: 22, near: START + 9, sea: START + 40, wall: WALL, gap: 7, far: -47, goal: 3, cells: [512, 2048], long: true, frozen: true, rink: RINK, ice: iceAt, expect, goalText: '',
+    stages: [[0.42, 'Bigger than a penguin'], [0.65, 'Skiers now stick'], [1, 'Taller than most adults'], [1.5, 'Snowmobiles are now a snack'], [2.1, 'Officially a hazard'], [2.9, 'Bigger than a chalet'], [5, 'Bigger than a hotel'], [9, 'Visible from space, probably'], [18, 'Bigger than a hill'], [45, 'Bigger than a mountain'], [105, 'Bigger than the biggest mountain']],
+    props, people, huts: [], scenes: { race: { title: 'Slalom abandoned', need: 6 }, school: { title: 'Ski school dismissed', need: 4 }, rink: { title: 'Rink closed until further notice', need: 1 }, snowmen: { title: 'Snowman convention cancelled', need: 4 }, yeti: { title: 'Yeti disturbed' }, chalets: { title: 'Holiday lets let go', need: 2 }, village: { title: 'Village relocated' }, mountain: { title: 'Mountain woken' } } };
+}
 
-  const scenes = {
-    yoga: { title: 'Cold yoga disturbed', at: [-14, 88, 4], need: 2 }, laundry: { title: 'Long johns liberated', at: [14, 86, 4.2], need: 3 },
-    volley: { title: 'Ice volleyball called off', at: [RINK.x, RINK.z, 8] }, fish: { title: 'Ice fishing disappointed', at: [9.5, 61, 1] },
-    buried: { title: 'Avalanche victim rescued', at: [4, 40, 2.2] }, loo: { title: 'Occupied toilet removed', at: [-16, 36, 4.2] }, bbq: { title: 'Fondue got out of hand', at: [15, 38, 3.4] },
-    wedding: { title: 'White wedding relocated', at: [-13, 22, 5.5], need: 2 }, spa: { title: 'Hot tub decommissioned', at: [14, 24, 3.2], need: 2 },
-    clinic: { title: 'Ski injuries discharged', at: [14, 6, 5], need: 3 }, fireworks: { title: 'Fireworks brought forward', at: [-16, -12, 2.6] }, bath: { title: 'Bath time interrupted' },
-  };
-  for (const k in scenes) if (scenes[k].at && k !== 'volley' && k !== 'fish') taken.push(scenes[k].at);
-  { const [x, z] = scenes.volley.at, s = { scene: 'volley', pose: 'volley' }; put('net', x, z, Math.PI / 2, { scene: 'volley' }); put('volley', x, z, 0, { rally: true });
-    who(x - 2.6, z - 1.2, 1.57, { ...s, label: 'Ice volleyball captain' }); who(x - 3, z + 1.2, 1.57, s); who(x + 2.6, z - 1.1, -1.57, s); who(x + 3, z + 1.3, -1.57, { ...s, lines: ['Is that ball in?', 'Which ball?'] });
-    for (const [a, b] of [[-8, -3], [-7, 3.6], [7.5, -3.4], [6, 4.4], [-11, 0.5], [-4.5, 5.6], [4.4, -5.6]]) who(x + a, z + b, rnd(0, 6), { lines: ['I can’t stop!', 'Is this the learner end?', 'It’s perfectly safe.'] }); put('goal', x + 12.4, z, -Math.PI / 2); put('goal', x - 12.4, z, Math.PI / 2); for (const [a, b] of [[-9.5, 2], [10, -2], [-5.6, -5], [1, 6.2], [5, 2.4]]) put('crab', x + a, z + b); }
-  { const [x, z] = scenes.fish.at; who(x, z, Math.PI, { pose: 'cook', scene: 'fish', label: 'Gary, ice fishing', lines: ['Shh. They can hear you.', 'Nine hours. One boot.'] }); put('chair', x + 0.2, z + 1.1, Math.PI); for (let i = 0; i < 4; i++) put('boots', x + 1.4 + (i % 2) * 0.5, z - 0.6 + i * 0.35); put('pail', x - 0.9, z); for (let i = 0; i < 4; i++) put('fish', x - 1.3, z - 0.6 + i * 0.4); }
-  { const [x, z] = scenes.wedding.at, s = { scene: 'wedding' }, L = ['She looked so cold.', 'Speak now, or… brrr.', 'I only came for the cake.', 'Is that the plus-one?', 'It’s a lovely round gift.'];
-    put('arch', x, z - 2.4, 0, s); put('cake', x + 3.4, z - 1.8, 0, s); who(x - 0.5, z - 2, 0.9, { ...s, hat: 'veil', label: 'The bride', w: 1, lines: ['I do… not like that ball.'] }); who(x + 0.5, z - 2, -0.9, { ...s, hat: 'top', label: 'The groom', lines: ['Cold feet? Literally.'] }); who(x, z - 3.1, 0, { ...s, hat: 'registrar', label: 'The registrar', lines: ['Any objections? …Ball?'] });
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const cx = x + [-2.3, -1.2, 1.2, 2.3][c], cz = z + 0.4 + r * 1.5; put('mono', cx, cz, Math.PI, s); if (c !== 3 || r) who(cx, cz, Math.PI, { ...s, pose: 'sit', label: ['Mother of the bride', 'Uninvited uncle', 'Second cousin', 'Best man', 'The ex'][(r * 4 + c) % 5], lines: L }); } }
-  { const [x, z] = scenes.yoga.at; who(x, z - 2.6, 0, { scene: 'yoga', pose: 'yoga', label: 'Yoga instructor', bare: true, lines: ['Become the ball.', 'You are not cold.', 'Ignore the screaming.'] }); put('mat', x, z - 2.6, 0); for (let i = 0; i < 6; i++) { const cx = x - 2 + (i % 3) * 2, cz = z - 0.3 + (i / 3 | 0) * 2; put('mat', cx, cz, 0); who(cx, cz, Math.PI, { scene: 'yoga', pose: 'yoga', bare: i % 2, label: 'Very numb person' }); } }
-  { const [x, z] = scenes.clinic.at, s = { scene: 'clinic', pose: 'wait' }; put('tent', x, z - 1.6, 0, s); put('desk', x, z - 0.6, 0, s); put('chalk', x - 2.6, z + 1.2, 0.35, s); put('wheelchair', x + 2.3, z + 1.5, -0.6, s); put('medbox', x + 1.2, z - 2, 0.4, s); who(x, z - 1.7, 0, { ...s, hat: 'doctor', label: 'A doctor of some kind', lines: ['Next!', 'Which leg was it?', 'Have you tried not falling?', 'It’s only a flesh ball.'] });
-    [['bucket', 'Patient with bucket head', ['mmff mm mfff', 'mmf?']], [null, 'Man who found a tree', ['It came out of nowhere.']], ['short', 'Patient with total sunburn', ['I skied in my pants.']], [null, 'Patient who is fine', ['I just like the queue.']], ['bun', 'Patient with ski lift finger', ['I can still point.']]].forEach(([hat, label, lines], i) => who(x + 0.2 + Math.sin(i) * 0.25, z + 0.8 + i * 1.05, Math.PI, { ...s, hat: hat || undefined, label, lines, skin: i === 2 ? 0xff3b26 : undefined })); }
-  { const [x, z] = scenes.loo.at, s = { scene: 'loo', pose: 'wait', lines: ['He’s been in there an hour.', 'It takes ages in salopettes.', 'I think he’s frozen to it.'] }; put('loo', x, z - 2, 0, { scene: 'loo' }); who(x, z - 2, 0, { st: 'hidden', pose: 'sit', inLoo: true, label: 'Man mid-newspaper', hat: 'tache', lines: ['I was READING!'] }); for (let i = 0; i < 4; i++) who(x + 0.2, z - 0.4 + i * 1.05, Math.PI, { ...s, label: 'Person who really needs to go' }); }
-  { const [x, z] = scenes.bbq.at, s = { scene: 'bbq', lines: ['Is it meant to do that?', 'I dropped my bread in.'] }; put('bbq', x, z, 0, { scene: 'bbq', lit: true }); who(x, z - 0.95, 0, { ...s, pose: 'cook', label: 'Self-appointed fondue chef', lines: ['More cheese!', 'It’s supposed to be black.'] }); who(x - 1.7, z + 0.6, 1.9, s); who(x + 1.7, z + 0.5, -1.9, s); put('picnic', x - 3.4, z - 1.6, 0.5); put('bun', x + 0.8, z + 0.9); put('cooler', x + 2.3, z - 0.9); }
-  { const [x, z] = scenes.buried.at; who(x, z, 0, { st: 'buried', scene: 'buried', label: 'Buried man', lines: ['Lads? Lads.', 'I went for a wee.', 'I can’t feel my anything.', 'Is it rolling this way?'] }); who(x - 1, z - 0.4, 1.2, { pose: 'dig', label: 'So-called friend', lines: ['He said deeper.'] }); put('bucket', x + 0.7, z + 0.2); }
-  { const [x, z] = scenes.laundry.at; for (const r of [-1, 1]) put('line', x, z + r * 1.3, 0, { scene: 'laundry', hangs: 4 }); who(x + 3.2, z, -1.4, { scene: 'laundry', label: 'Man with one sock', lines: ['They’ve gone crunchy.', 'Lovely drying weather.'] }); }
-  { const [x, z] = scenes.fireworks.at; put('stall', x, z, 0, { scene: 'fireworks' }); who(x, z - 0.9, 0, { scene: 'fireworks', label: 'Fireworks salesman', lines: ['Loud noises? Up here? Why?', 'No refunds.'] }); }
-  { const [x, z] = scenes.spa.at; put('tub', x, z, 0, { scene: 'spa' }); for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; who(x + Math.sin(a) * 0.55, z + Math.cos(a) * 0.55, a + Math.PI, { pose: 'sit', up: 0.35, bare: true, scene: 'spa', label: 'Person in the hot tub', lines: ['Somebody get the lid.', 'I’m not getting out.', 'Is it me or is it bubbling?'] }); } put('towel', x + 2.2, z + 0.5, 0.3); }
-
-  // Small things at the top, silly things at the bottom.
-  const scatter = (type, n, r, z0, z1, xr = 22) => { for (let i = 0, t = 0; i < n && t < n * 40; t++) { const x = rnd(-xr, xr), z = rnd(z0, z1); if (!free(x, z, r)) continue; taken.push([x, z, r]); put(type, x, z); i++; } };
-  for (let i = 0; i < 9; i++) put(i % 3 === 0 ? 'star' : 'shell', Math.sin(i * 1.7) * 0.27, START - 0.55 - i * 0.47, i * 0.8);
-  for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 1.3 + i * 0.17; put(i % 3 ? 'shell' : 'star', Math.cos(a) * d, START + Math.sin(a) * d * 0.7); }
-  for (const [k, x, z, r, y] of [['car', -7, -3, 2.2, 1.4], ['car', 6, 12, 2.2, 0.6], ['car', -6, -18, 2.2, -0.8], ['car', 19, -20, 2.2, 2], ['horse', -20, -24, 1.5, 0.3], ['phone', 10.5, -25, 1, 0], ['firepit', -6.5, 104.5, 1.6, 0], ['bench', 7, 103.4, 1.2, 0.3], ['bench', -17, 70.5, 1.2, 0.2], ['bench', 17, 70, 1.2, -0.4], ['cannon', -20, 46.5, 1.6, 0.9], ['cannon', 20, 47, 1.6, -0.9], ['cannon', 21, 78, 1.6, -0.9], ['cannon', -21, -2, 1.6, 0.9]]) { taken.push([x, z, r]); put(k, x, z, y, k === 'firepit' ? { lit: true } : undefined); }
-  taken.push([11, -19, 2.8], [-3, 30, 4.4], [6, 93, 2], [-7, 76, 1.6], [6, -6, 1.6]);
-  [[-1.15, 0], [0, 0], [1.15, 0], [-0.575, 1.08], [0.575, 1.08], [0, 2.16]].forEach(([x, h]) => put('barrel', 11 + x, -19, 0, { stack: h }));
-  for (let i = 0; i < 9; i++) put('board', -6.5 + i * 0.85, 30 + Math.sin(i * 0.35) * 0.9, Math.PI / 2 - Math.cos(i * 0.35) * 0.35);
-  for (const [x, z] of [[6, 93], [-7, 76], [6, -6]]) [[-0.62, 0], [0, 0], [0.62, 0], [-0.31, 1], [0.31, 1], [0, 2]].forEach(([dx, k]) => put('crate', x + dx, z, 0, { stack: k * 0.455, plain: true }));
-  for (let i = 0; i < 20; i++) { const z = 100 - i * 5, x = Math.sin(z * 0.16) * 5 + (i % 2 ? 2 : -2); if (free(x, z, 0.5)) { taken.push([x, z, 0.5]); put('gate', x, z, 0); } } // the slalom, all the way down
-  for (let i = 0; i < 12; i++) put('banana', 0, 0, 0, { hidden: true }); for (let i = 0; i < 28; i++) put('cone', 0, 0, 0, { hidden: true }); for (let i = 0; i < 42; i++) put('ducky', 0, 0, 0, { hidden: true });
-  scatter('boat', 6, 2, -22, 34); scatter('palm', 9, 1.3, -22, 44); scatter('palm', 7, 1.3, 69, 97); scatter('cart', 3, 1.7, 15, 95, 15);
-  for (let i = 0, t = 0; i < 7 && t < 900; t++) { // sunbathers. It is minus nine
-    const x = rnd(-19, 19), z = i < 3 ? rnd(70, 95) : rnd(-15, 45); if (!free(x, z, 2.2)) continue; taken.push([x, z, 2.1]); i++; put('umbrella', x, z); put('towel', x - 1, z + 0.7, 0); who(x - 1, z + 0.7, 0, { st: 'lie', bare: true, label: 'Determined sunbather', lines: ['Nearly warm.', 'You’re in my sun.'] }); put(rng() < 0.5 ? 'chair' : 'mono', x + 1.1, z + 0.5, rnd(-0.4, 0.4)); put('cooler', x + 0.1, z - 0.8, rnd(-0.5, 0.5)); }
-  const chat = ['Lovely snow.', 'Is it bigger than before?', 'I’m sure it’s fine.', 'Not my department.', 'Is that a red run?', 'Should someone say something?'];
-  for (let i = 0, t = 0; i < 44 && t < 1800; t++) { const x = rnd(-21, 21), z = rnd(-24, 106); if (!free(x, z, 0.7) || Math.hypot(x, z - START) < 5) continue; taken.push([x, z, 0.6]); who(x, z, rnd(0, 6.28), { lines: chat }); i++; }
-  scatter('castle', 11, 0.9, 50, 104); scatter('castle', 14, 0.9, -24, 48); scatter('board', 10, 0.6, 20, 98); scatter('gull', 8, 0.4, -20, 100); scatter('sled', 12, 0.8, 10, 98); scatter('dog', 4, 0.8, 30, 106); scatter('present', 12, 0.4, -20, 100);
-  scatter('crab', 22, 0.4, 20, 104); scatter('bucket', 14, 0.3, 40, 108); scatter('cone', 18, 0.3, 50, 108); scatter('flop', 30, 0.3, 64, 110); scatter('shell', 90, 0.2, 66, 110); scatter('conch', 34, 0.2, 60, 110); for (const [k, n, a, b] of [['banana', 12, 50, 108], ['goggles', 18, 60, 108], ['croissant', 8, 70, 108], ['bun', 6, 50, 105], ['hat', 9, 55, 108], ['boots', 8, 40, 105], ['gnome', 12, 20, 104], ['boombox', 4, 30, 100], ['megaphone', 3, 30, 100], ['suitcase', 11, -20, 90], ['crate', 9, -24, 80], ['pail', 8, 20, 100], ['wet', 7, 20, 100], ['trash', 7, -20, 80], ['detector', 2, 20, 90], ['uke', 3, 40, 100], ['cat', 5, 20, 106], ['bust', 4, -20, 60], ['fish', 4, 60, 100], ['barrel', 7, -20, 70]]) scatter(k, n, 0.5, a, b); scatter('star', 40, 0.2, 64, 110);
-  put('tower', 0, -28.4, 0); for (const x of [-4.6, 4.6]) put('fence', x, -28.4, 0); for (let i = 0; i < 18; i++) put('plank', 0, -28, 0, { hidden: true, tower: true });
-  who(0, -26.8, 0, { st: 'perch', up: 3.9, hat: 'whistle', label: 'The lift operator', guard: true, lines: ['No rolling!', 'Lift pass?', 'One at a time!'] });
-  return { start: [0, START], start_r: 0.3, half: 23.5, near: TOP, sea: TOP + 2, wall: -30, gap: 7, far: -47, finish: -36, goal: 3.1, cells: [512, 1536], frozen: true, rink: RINK, ice: iceAt, goalText: 'Flatten the ski lift',
-    stages: [[0.42, 'Bigger than a penguin'], [0.6, 'People now stick'], [0.85, 'Taller than most adults'], [1.15, 'Walls are now optional'], [1.55, 'Bobsleighs are now a snack'], [2.0, 'Officially an avalanche'], [2.5, 'Visible from the next valley'], [3.1, 'The ski lift is ready for you'], [4, 'The village has concerns']], props: P, people, huts, scenes };
+// ---- Stocking the run, one twelve-metre stretch at a time
+const R = Math.random, rnd = (a, b) => a + R() * (b - a), pick = a => a[R() * a.length | 0];
+const SECTIONS = ['open', 'trees', 'slalom', 'open', 'snowmen', 'rocks', 'school', 'trees', 'open', 'slalom', 'yeti', 'chalets', 'open', 'trees', 'snowmen', 'rocks', 'slalom', 'school', 'chalets', 'yeti'];
+export function createStock(api) {
+  const { ents, ball, L, respawn, retire } = api, pools = {}, riders = ents.filter(e => e.person && L.people[e.i].pose === 'ski'), walkers = ents.filter(e => e.person && L.people[e.i].pose !== 'ski'); for (const e of ents) if (!e.person && e.type) (pools[e.type] ||= []).push(e);
+  let next = START - 4, first = true; const taken = [];
+  const take = list => { const e = list?.find(o => o.st === 'hidden'); return e; };
+  const clear = (x, z, r) => taken.every(t => Math.hypot(t[0] - x, t[1] - z) > t[2] + r);
+  const put = (type, x, z, k = 1, yaw = rnd(0, 6.28), o = {}) => { const e = take(type === 'skier' ? riders : type === 'walker' ? walkers : pools[type]); if (!e) return; taken.push([x, z, 0.5 * k]); return respawn(e, x, z, yaw, { k, pop: !first, ...o }); };
+  const room = (r, z0, xr = 21) => { for (let n = 0; n < 12; n++) { const x = rnd(-xr, xr), z = z0 - rnd(0, 12); if (clear(x, z, r)) return [x, z]; } };
+  // Something to eat, about your size: smaller things for sure, and one or two you will have to grow into.
+  function snack(z0, s) { const c = R(); let t, k = 1;
+    if (s < 0.5) { t = pick(['shell', 'shell', 'shell', 'star', 'conch', 'conch', 'flop', 'goggles', 'shell', 'crab', 'ducky']); if (t === 'shell') k = rnd(0.8, 1.7); }
+    else if (s < 0.85) { t = pick(['crab', 'crab', 'shell', 'ducky', 'conch', 'castle', 'board', 'sled', 'goggles', 'rock']); k = { shell: rnd(1.6, 3), conch: rnd(1.3, 2), castle: rnd(0.45, 0.8), rock: rnd(0.3, 0.6), ducky: rnd(0.9, 1.5) }[t] || 1; }
+    else if (s < 1.5) { t = pick(['sled', 'board', 'castle', 'castle', 'barrel', 'crab', 'shell', 'ducky', 'bench', 'sign', 'rock', 'crate']); k = { shell: rnd(3, 5), castle: rnd(0.9, 1.5), rock: rnd(0.6, 1), crab: rnd(1, 2.2), ducky: rnd(1.3, 2.2) }[t] || 1; }
+    else { t = pick(['castle', 'boat', 'car', 'rock', 'shell', 'crab', 'cannon', 'ducky', 'barrel', 'sled']); k = { shell: rnd(5, 9), castle: rnd(1.4, 2.6) * (s > 2.4 ? 1.4 : 1), rock: rnd(1, 2), crab: rnd(2.4, 4), ducky: rnd(2.4, 4), barrel: 1.5, sled: 1.4, car: s > 2.3 ? 1.5 : 1, boat: s > 2.3 ? 1.5 : 1 }[t] || 1; }
+    const p = room(0.5 * k + 0.3, z0); if (p) put(t, ...p, k, t === 'castle' ? rnd(-0.6, 0.6) : undefined); return c; }
+  function stretch(z0) {
+    const i = Math.floor((START - z0) / 48), kind = z0 > START - 36 ? 'open' : SECTIONS[i % SECTIONS.length], s = Math.max(expect(z0), ball.r * 0.85), onRink = Math.abs(z0 - 6 - RINK.z) < RINK.rz + 9, big = Math.max(0.55, s);
+    if (onRink) { if (Math.abs(z0 - 6 - RINK.z) < 6.1) { for (let n = 0; n < 12; n++) { const a = n / 12 * 6.28, d = 0.3 + (n % 3) * 0.24; put('walker', Math.cos(a) * RINK.rx * d, RINK.z + Math.sin(a) * RINK.rz * d, 1, rnd(0, 6), { scene: 'rink' }); } for (let n = 0; n < 9; n++) { const a = n * 2.4, d = 0.25 + n * 0.07; put('crab', Math.cos(a) * RINK.rx * d, RINK.z + Math.sin(a) * RINK.rz * d, rnd(0.9, 1.5)); } for (const q of [-1, 1]) put('goal', q * 12, RINK.z, 1.3, -q * Math.PI / 2); for (let n = 0; n < 4; n++) put('fish', 5 + n * 0.5, RINK.z + 9 + (n % 2), 1.2); } return; }
+    const n = z0 > START - 60 ? 15 : s < 0.85 ? 10 : s < 1.5 ? 8 : 6; for (let q = 0; q < n; q++) snack(z0, s * rnd(0.72, 1.12));
+    // Trees: along the sides always, across the middle when it says so, and bigger the further down you get
+    for (let q = 0; q < (kind === 'trees' ? 5 : 2); q++) { const k = (kind === 'trees' ? rnd(0.3, 0.62) : rnd(0.45, 0.8)) * (0.5 + big * 0.62), x = kind === 'trees' && q < 3 ? rnd(-18, 18) : pick([-1, 1]) * rnd(15, 23), z = z0 - rnd(0, 12); if (clear(x, z, 1.3 * k) && z < START - 14) put('palm', x, z, k); }
+    if (kind === 'slalom') for (const q of [0, 6]) { const z = z0 - q, x = Math.sin(z * 0.11) * 8, w = 1.5 + s * 1.6, k = Math.max(1, s * 0.9); for (const e of [-1, 1]) put('gate', x + e * w, z, k, 0, { scene: 'race' }); }
+    if (kind === 'snowmen' && R() < 0.8) { const x = rnd(-12, 12), k = rnd(0.8, 1.2) * big * 1.1; for (let q = 0; q < 3; q++) put('castle', x + (q - 1) * 1.7 * k, z0 - 5 - Math.abs(q - 1) * k, k, 0, { scene: 'snowmen' }); }
+    if (kind === 'rocks') for (let q = 0; q < 2; q++) { const k = rnd(0.7, 1.5) * big, p = room(k, z0, 18); if (p) put('rock', ...p, k); }
+    if (kind === 'school' && i !== stretch.school) { stretch.school = i; const x = rnd(-9, 9); for (let q = 0; q < 6; q++) put('skier', x + Math.sin(q) * 0.4, z0 - 4 + q * 1.7, 1, Math.PI, { pose: 'ski', scene: 'school', pace: 2.2 + big * 0.9 }); }
+    if (kind === 'yeti' && i !== stretch.yeti) { stretch.yeti = i; put('yeti', rnd(-8, 8), z0 - 8, Math.max(0.6, big * 0.75), 0, { scene: 'yeti' }); }
+    if (kind === 'chalets' && s > 1.5 && R() < 0.7) put('chalet', rnd(-15, 15), z0 - 6, 0.5 + big * 0.14, rnd(-0.4, 0.4), { scene: 'chalets' });
+    const skiers = z0 > START - 30 ? 2 : s < 0.5 ? 1 : 2; for (let q = 0; q < skiers; q++) put('skier', rnd(-14, 14), z0 - rnd(0, 12), 1, Math.PI, { pose: 'ski', pace: rnd(0.45, 0.8) }); if (R() < 0.35) put('walker', pick([-1, 1]) * rnd(8, 19), z0 - 5, 1, pick([1.2, -1.2]));
+  }
+  return { step(dt) {
+    const ahead = Math.min(112, 62 + ball.r * 26), floor = Math.max(WALL + 8, ball.z - ahead); while (next > floor + 12) { if (taken.length > 160) taken.splice(0, 60); stretch(next); next -= 12; } first = false;
+    const behind = ball.z + 9 + ball.r * 9; for (const e of ents) { if (e.st === 'hidden' || e.st === 'stuck') continue; if (e.z > behind && !/cling|towed/.test(e.st)) { retire(e); continue; }
+      if (e.person && e.pose === 'ski' && e.st === 'idle') ride(e, dt); }
+    const stuck = api.stuck, MAX = 110; while (stuck.length > MAX) { const e = stuck.find(o => !o.mount && !/loo/.test(o.type)) || stuck[0]; retire(e); } // the oldest are under the snow by now
+  } };
+  function ride(e, dt) { const d = Math.hypot(e.x - ball.x, e.z - ball.z), close = d < 5 + ball.r * 6 && ball.r > 0.45; e.panic = close && e.z < ball.z; const v = e.pace > 1 && e.scene ? e.pace : (e.pace || 0.6) * (7 + Math.max(ball.r, 0.4) * 5.5) * (e.panic ? 1.12 : 1), w = Math.sin(e.z * 0.16 + e.phase * 3); e.yaw = Math.PI - w * 0.7; e.wob = 0; e.x += -w * v * 0.45 * dt * (Math.abs(e.x) > 18 ? -Math.sign(e.x * -w) : 1); e.z -= v * dt; e.dirty = true;
+    if (e.panic && !e.yelped) { e.yelped = true; if (R() < 0.25) api.say(e, pick(e.lines), 1.4); } if (d < 30 && R() < dt * 14) api.world.spray(e.x, 0.08, e.z + 0.4, (R() - 0.5) * 2, 0.8 + R(), 2 + R(), 0.035, 0xffffff); if (e.z < WALL + 4 || e.z < ball.z - 118) retire(e); }
 }

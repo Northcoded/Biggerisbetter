@@ -1,6 +1,6 @@
 // One physical world for everything loose on the beach (Rapier). Props, people, bricks and the ball share contacts;
 // the sand is solid ground made of tiles that are rebuilt wherever it has been dug, and water holds things up.
-import { slope } from '../hill.js';
+import { slope, bankSlope } from '../hill.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 export const ready = () => RAPIER.init();
 
@@ -27,14 +27,14 @@ export function createBodies({ L, sand, huts, phone }) {
   const own = (c, o) => { owner.set(c.handle, o); return c; }, fixed = (d, o, g = mask(G.WALL, 127)) => own(world.createCollider(d.setCollisionGroups(g).setFriction(0.6)), o);
 
   // ---- Ground: 6.4 m tiles
-  const S = 6.4, N = phone ? 24 : 32, X0 = sand.x0, Z0 = sand.z0, TX = sand.tx || 16, TZ = sand.tz || 8, tiles = new Map(), age = new Map(); let tick = 0;
+  const S = 6.4, N = phone ? 24 : 32, X0 = sand.x0, TX = sand.tx || 16, TZ = sand.tz || 8, tiles = new Map(), age = new Map(); let tick = 0, Z0 = sand.z0, moved = sand.moved || 0;
   function tile(t) {
     const a = t % TX, b = Math.floor(t / TX), h = new Float32Array((N + 1) * (N + 1)), k = S / N; for (let c = 0; c <= N; c++) for (let r = 0; r <= N; r++) h[c * (N + 1) + r] = sand.floor(X0 + a * S + c * k, Z0 + b * S + r * k);
     const old = tiles.get(t); if (old) { owner.delete(old.handle); world.removeCollider(old, false); }
     tiles.set(t, own(world.createCollider(RAPIER.ColliderDesc.heightfield(N, N, h, { x: S, y: 1, z: S }, 1).setTranslation(X0 + (a + 0.5) * S, 0, Z0 + (b + 0.5) * S).setFriction(0.95).setRestitution(0).setCollisionGroups(mask(G.GROUND, 127))), GROUND)); age.set(t, tick);
   }
   for (let t = 0; t < TX * TZ; t++) tile(t);
-  { const n = 8, h = new Float32Array((n + 1) * 2), z0 = Z0 + TZ * S, d = 12; for (let r = 0; r <= n; r++) h[r] = h[n + 1 + r] = sand.floor(0, z0 + r / n * d); own(world.createCollider(RAPIER.ColliderDesc.heightfield(n, 1, h, { x: 120, y: 1, z: d }).setTranslation(0, 0, z0 + d / 2).setCollisionGroups(mask(G.GROUND, 127))), GROUND); }
+  if (!L.long) { const n = 8, h = new Float32Array((n + 1) * 2), z0 = Z0 + TZ * S, d = 12; for (let r = 0; r <= n; r++) h[r] = h[n + 1 + r] = sand.floor(0, z0 + r / n * d); own(world.createCollider(RAPIER.ColliderDesc.heightfield(n, 1, h, { x: 120, y: 1, z: d }).setTranslation(0, 0, z0 + d / 2).setCollisionGroups(mask(G.GROUND, 127))), GROUND); }
   const wall = (x, z, hx, hz) => fixed(RAPIER.ColliderDesc.cuboid(hx, 6, hz).setTranslation(x, 5, z), WALL), Wx = (L.half - L.gap) / 2;
   wall(-L.gap - Wx, L.wall - 1, Wx + 1, 1); wall(L.gap + Wx, L.wall - 1, Wx + 1, 1); const mid = (L.near + L.wall) / 2, run = (L.near - L.wall) / 2 + 12; wall(-L.half - 1, mid, 1, run); wall(L.half + 1, mid, 1, run); wall(0, L.near + 0.8, 50, 1); let gate = wall(0, L.wall - 1, L.gap, 1);
   // Hut walls in columns, each gone once half its bricks are.
@@ -83,11 +83,12 @@ export function createBodies({ L, sand, huts, phone }) {
     if (Math.abs(reach - radius) > radius * 0.01) { radius = reach; for (const e of all) for (const c of e.cols) c.setCollisionGroups(groups(e)); }
     bb.setTranslation(from, true); bb.setLinvel({ x: (ball.x - from.x) / dt, y: (ball.y - from.y) / dt, z: (ball.z - from.z) / dt }, true);
     let n = 0; for (let i = stuck.length - 1; i >= 0 && n < lumps.length; i--) { const e = stuck[i], out = e.long * e.fit * 0.55; if (e.long * e.fit < br * 0.35) continue; const c = lumps[n++]; c.setRadius(Math.min(out, br * 0.4)); c.setTranslationWrtParent({ x: e.x - ball.x, y: Math.max(e.y - ball.y, -br * 0.4), z: e.z - ball.z }); c.setCollisionGroups(mask(G.LUMP, G.PROP | G.PERSON)); } for (; n < lumps.length; n++) lumps[n].setCollisionGroups(0);
+    if (sand.moved && sand.moved !== moved) { moved = sand.moved; Z0 = sand.z0; const was = [...tiles]; tiles.clear(); age.clear(); for (const [t, c] of was) { const n = t + 8 * TX; if (n < TX * TZ) tiles.set(n, c); else { owner.delete(c.handle); world.removeCollider(c, false); } } for (let t = TX * 8 - 1; t >= 0; t--) sand.dug.add(t); } // the window has moved on
     // Freshly dug sand, a few tiles at a time
     let k = 0; for (const t of sand.dug) { if (k > 2) break; if (tick - (age.get(t) || 0) < 4) continue; sand.dug.delete(t); tile(t); k++; }
     if (tick % 6 === 0) for (const c of columns) if (c.left !== c.H.left) { c.left = c.H.left; c.list = c.list.filter(s => { if (s.bs.filter(b => b.st === 0).length > s.bs.length * 0.5) return true; owner.delete(s.c.handle); world.removeCollider(s.c, true); return false; }); }
     for (const e of people) if (e.mode2 === 'led' && (Math.abs(e.x - e.was.x) + Math.abs(e.z - e.was.z) + Math.abs(e.y - e.was.y) > 1e-3)) { e.was.x = e.x; e.was.y = e.y; e.was.z = e.z; e.b.setNextKinematicTranslation({ x: e.x, y: e.y + (e.gy || 0), z: e.z }); }
-    if (L.frozen) world.gravity = { x: 0, y: -15, z: -15 * 0.85 * slope(ball.z) }; // downhill
+    if (L.frozen) world.gravity = { x: 0, y: -15, z: -15 * 0.8 * slope(ball.z) }; // downhill
     world.step(queue);
     const hits = []; queue.drainContactForceEvents(v => { hits.push([v.collider1(), v.collider2(), v.totalForceMagnitude() * dt]); });
     for (const [h1, h2, j] of hits) { const a = owner.get(h1), b = owner.get(h2); if (!a || !b) continue; if (!a.ground && !a.ball && !a.wall) hit(a, b, j); if (!b.ground && !b.ball && !b.wall) hit(b, a, j); }

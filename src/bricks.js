@@ -39,7 +39,7 @@ export function createBricks(scene, huts, L) {
     for (const b of H.bricks) if (b.sup && !b.sup.length) b.sup = null; // lintels over the door hold themselves
     H.hw = hw; H.hd = hd + BD / 2; hutsOut.push(H);
   }
-  const mesh = new THREE.InstancedMesh(L.frozen ? log() : chamfer(BW * 0.97, BH * 0.95, BD * 0.97, 0.03), surface({ fixed: 4 }), list.length);
+  const mesh = new THREE.InstancedMesh(L.frozen ? log() : chamfer(BW * 0.97, BH * 0.95, BD * 0.97, 0.03), surface({ fixed: 4 }), Math.max(1, list.length)); mesh.count = list.length; mesh.setColorAt(0, new THREE.Color(1, 1, 1));
   mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), dq = new THREE.Quaternion(), ax = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const put = b => mesh.setMatrixAt(b.i, m.compose(p.set(b.x, b.y, b.z), b.q, one));

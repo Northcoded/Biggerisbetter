@@ -18,7 +18,7 @@ export function createFire(scene) {
 #include <colorspace_fragment>
  }`;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t },
-    vertexShader: `${GL()} attribute vec4 at; attribute float sd; uniform float t; varying vec2 u; varying float s; void main(){ u=position.xy+.5; s=sd; vec4 c=viewMatrix*vec4(at.x,at.y+HILL(at.xz),at.z,1.); vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz+vec3(0.,.35,0.));
+    vertexShader: `${GL()} attribute vec4 at; attribute float sd; uniform float t; varying vec2 u; varying float s; void main(){ u=position.xy+.5; s=sd; vec4 c=viewMatrix*vec4(at.xyz+BEND(at.xz),1.); vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz+vec3(0.,.35,0.));
       c.xyz+=vec3(1.,0.,0.)*position.x*at.w*1.75+up*(u.y-.12)*at.w*2.15; c.z+=at.w*.3; gl_Position=projectionMatrix*c; }`, fragmentShader: 'uniform float t; varying vec2 u; varying float s; ' + real }));
   m.frustumCulled = false; m.renderOrder = 5; m.userData.noInk = true; scene.add(m);
   return { begin: glow, flame(x, y, z, size, seed) { if (n >= MAX || size < 0.02) return; at.setXYZW(n, x, y, z, size); sd.setX(n++, seed); sum(x, y, z, size); }, end() { g.instanceCount = n; at.needsUpdate = sd.needsUpdate = true; m.visible = n > 0; shine(); } };

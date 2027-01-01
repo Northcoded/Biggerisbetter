@@ -105,17 +105,22 @@ test('every building in town can be grabbed by a ball that got past the tower', 
   assert.ok(needs.length >= 6); assert.ok(Math.min(...needs) <= 3.1, 'something must be edible straight away'); assert.ok(Math.max(...needs) <= 5);
 });
 
-test('the ski resort has everything the rules need, and nobody standing on the start', async () => {
-  const { snow, iceAt } = await import('../src/levels/snow.js'), { beach } = await import('../src/levels/beach.js');
-  for (const make of [beach, snow]) { let s = 7; const L = make(() => (s = s * 16807 % 2147483647) / 2147483647), has = t => L.props.filter(p => p.type === t).length;
-    assert.equal(has('tower'), 1); assert.equal(has('loo'), 1); assert.ok(has('castle') > 8 && has('cart') > 0 && has('ducky') > 20); assert.equal(L.people.filter(p => p.guard).length, 1);
-    for (const p of [...L.props, ...L.people]) { assert.ok(Number.isFinite(p.x + p.z)); if (!p.hidden && !['star', 'shell'].includes(p.type)) assert.ok(Math.hypot(p.x - L.start[0], p.z - L.start[1]) > 1.5, 'clear start: ' + (p.type || p.label)); }
-    for (const p of L.people) if (p.scene) assert.ok(L.scenes[p.scene], p.scene); }
-  assert.ok(iceAt(0, 57) > 0 && iceAt(0, 30) < 0);
+test('the beach has everything its rules need, and nobody standing on the start', async () => {
+  const { beach } = await import('../src/levels/beach.js'); let s = 7; const L = beach(() => (s = s * 16807 % 2147483647) / 2147483647), has = t => L.props.filter(p => p.type === t).length;
+  assert.equal(has('tower'), 1); assert.equal(has('loo'), 1); assert.ok(has('castle') > 8 && has('cart') > 0 && has('ducky') > 20); assert.equal(L.people.filter(p => p.guard).length, 1);
+  for (const p of [...L.props, ...L.people]) { assert.ok(Number.isFinite(p.x + p.z)); if (!p.hidden && !['star', 'shell'].includes(p.type)) assert.ok(Math.hypot(p.x - L.start[0], p.z - L.start[1]) > 1.5, 'clear start: ' + (p.type || p.label)); }
+  for (const p of L.people) if (p.scene) assert.ok(L.scenes[p.scene], p.scene);
 });
-test('an avalanche comes down the hill after you, and a broken rink floods what is below it', async () => {
-  const { raise, up } = await import('../src/hill.js'), { SLOPES, RINK } = await import('../src/levels/snow.js'); raise(SLOPES); assert.ok(up(0, 112) > 22 && up(0, 112) < 45 && up(0, -40) === 0 && Math.abs(up(0, 53) - up(0, 61)) < 0.1);
-  const make = () => createFlow({ H: new Float32Array(512 * 1536), NX: 512, NZ: 1536, x0: -25.6, z0: -31.6, bed: () => 0, seaZ: 123, frozen: true }), low = f => { let m = 999; for (let z = 120; z > -30; z--) for (const x of [-8, 0, 8]) if (f.at(x, z) > 0.03) m = z; return m; };
-  const f = make(); f.slide(1.1, 3.6, 100); let far = 999; for (let i = 0; i < 30 * 7; i++) { f.step(1 / 30); far = Math.min(far, low(f)); } assert.ok(far < 60, 'avalanche reached ' + far); for (let i = 0; i < 30 * 25; i++) f.step(1 / 30); assert.equal(low(f), 999);
-  const w = make(); w.flood(RINK.x, RINK.z, RINK.rx, RINK.rz, 0.35, 5); far = 999; for (let i = 0; i < 30 * 9; i++) { w.step(1 / 30); far = Math.min(far, low(w)); } assert.ok(far < 20, 'flood reached ' + far); assert.ok(w.at(0, 75) < 0.03, 'not uphill');
+test('the hill is long, goes down all the way, and has a level shelf for the rink', async () => {
+  const { raise, up } = await import('../src/hill.js'), { SLOPES, RINK, START, WALL, expect, iceAt } = await import('../src/levels/snow.js'); raise(SLOPES, { edge: 19, top: START + 80 });
+  assert.ok(up(0, START) > 150, 'a proper mountain: ' + up(0, START)); assert.equal(up(0, -40), 0); for (let z = WALL + 60; z <= START; z += 50) assert.ok(up(0, z) > up(0, z - 50) - 0.01, 'downhill at ' + z);
+  assert.ok(Math.abs(up(0, RINK.z + 10) - up(0, RINK.z - 14)) < 1, 'level ice'); assert.ok(iceAt(0, RINK.z) > 0 && iceAt(0, RINK.z - 30) < 0);
+  assert.ok(expect(START) < 0.31 && expect(0) > 3); for (let z = START; z > 0; z -= 20) assert.ok(expect(z - 20) >= expect(z));
+});
+test('the run stocks itself ahead of you, tidies up behind, and never runs out', async () => {
+  const { snow, createStock, START } = await import('../src/levels/snow.js'), L = snow(), ball = { x: 0, z: START, r: 0.3 };
+  const ents = [...L.props.map((p, i) => ({ type: p.type, i, st: 'hidden' })), ...L.people.map((p, i) => ({ person: true, i, st: 'hidden', lines: p.lines, phase: i }))];
+  const api = { ents, ball, L, stuck: [], world: { spray() {} }, say() {}, retire: e => { e.st = 'hidden'; }, respawn: (e, x, z, yaw, o) => Object.assign(e, { x, z, st: 'idle', pose: o.pose, pace: o.pace, scene: o.scene }) }, stock = createStock(api);
+  for (let z = START; z > 40; z -= 0.4) { ball.z = z; ball.r = L.expect(z); stock.step(1 / 60); if (Math.round(z * 10) % 200 < 4) { const near = ents.filter(e => e.st === 'idle' && e.z < z && e.z > z - 50).length; assert.ok(near > 8, near + ' things ahead at ' + z); } }
+  for (const e of ents) if (e.scene) assert.ok(L.scenes[e.scene], e.scene);
 });

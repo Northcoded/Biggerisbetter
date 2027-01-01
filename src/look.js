@@ -97,10 +97,10 @@ function contactShadows(camera) {
 }
 
 // A clean, sculpted sky: soft blue, warm at the horizon, with fat rounded clouds lit from one side.
-function paintedSky() {
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 540); g.addColorStop(0, '#3f9fd8'); g.addColorStop(0.55, '#83c8ea'); g.addColorStop(0.86, '#cfe9ef'); g.addColorStop(1, '#e6efe6'); x.fillStyle = g; x.fillRect(0, 0, 2048, 540); x.fillStyle = '#dbe9e3'; x.fillRect(0, 540, 2048, 484);
+function paintedSky(cold) {
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 540); (cold ? ['#2f86d8', '#5fb0ee', '#9fd0f4', '#c9e0f5'] : ['#3f9fd8', '#83c8ea', '#cfe9ef', '#e6efe6']).forEach((c, i) => g.addColorStop([0, 0.55, 0.86, 1][i], c)); x.fillStyle = g; x.fillRect(0, 0, 2048, 540); x.fillStyle = cold ? '#c9dcf2' : '#dbe9e3'; x.fillRect(0, 540, 2048, 484);
   let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-  for (let k = 0; k < 15; k++) { const X = (k + 0.2 + r() * 0.6) / 15 * 2048, Y = 455 - r() * 170, w = 60 + r() * 95 * (Y < 380 ? 1.2 : 0.7), blobs = Array.from({ length: 9 }, (_, i) => { const t = i / 8 * 2 - 1; return [X + t * w, Y - (1 - t * t) * w * 0.3 * (0.6 + r() * 0.7), w * (0.17 + (1 - t * t) * 0.2) * (0.8 + r() * 0.4)]; });
+  for (let k = 0; k < (cold ? 9 : 15); k++) { const X = (k + 0.2 + r() * 0.6) / (cold ? 9 : 15) * 2048, Y = (cold ? 400 : 455) - r() * 170, w = 60 + r() * 95 * (Y < 380 ? 1.2 : 0.7), blobs = Array.from({ length: 9 }, (_, i) => { const t = i / 8 * 2 - 1; return [X + t * w, Y - (1 - t * t) * w * 0.3 * (0.6 + r() * 0.7), w * (0.17 + (1 - t * t) * 0.2) * (0.8 + r() * 0.4)]; });
     for (const wrap of [-2048, 0, 2048]) for (const [dy, col, f] of [[0, '#b9d5e4', 1], [-0.16, '#dfeef3', 0.93], [-0.3, '#ffffff', 0.8]]) { x.fillStyle = col; for (const [a, b, q] of blobs) { x.beginPath(); x.ellipse(a + wrap - q * (dy ? 0.1 : 0), b + q * dy, q * f, q * f * 0.86, 0, 0, 6.3); x.fill(); } if (!dy) x.fillRect(X + wrap - w, Y - 4, w * 2, w * 0.15); } }
   const T = new THREE.CanvasTexture(c); T.mapping = THREE.EquirectangularReflectionMapping; T.colorSpace = THREE.SRGBColorSpace; return T;
 }
@@ -108,9 +108,9 @@ function paintedSky() {
 export const PHONE = matchMedia('(pointer: coarse)').matches;
 // Phones skip the effects pass, so the film grade goes straight into every material: richer colour, a little more contrast.
 if (PHONE) THREE.ShaderChunk.tonemapping_fragment += '\n#if defined( TONE_MAPPING )\n{ vec3 c=clamp(gl_FragColor.rgb,0.,1.); c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.09); gl_FragColor.rgb=max(vec3(0.),mix(c,c*c*(3.-2.*c),.16)); }\n#endif\n';
-export function createPost(renderer, scene, camera) {
+export function createPost(renderer, scene, camera, skyKind) {
   const phone = PHONE; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.8;
-  scene.environment = sky; scene.background = paintedSky(); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;
+  scene.environment = sky; scene.background = paintedSky(skyKind === 'cold'); scene.environmentIntensity = 1.0; scene.environmentRotation.y = 4.6; scene.backgroundIntensity = 1.05;
   // Phones draw straight to the screen: their chips smooth edges almost for free that way, and what the effects cost goes into resolution instead.
   if (phone) { scene.backgroundIntensity = 0.9; let level = 1; return { size() {}, render() { renderer.render(scene, camera); }, set(l) { level = l; }, get level() { return level; } }; }
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) })); comp.addPass(new RenderPass(scene, camera));

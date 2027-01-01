@@ -61,7 +61,10 @@ export function createFlow({ H, NX, NZ = 512, x0, z0, bed, seaZ, frozen = false,
     pour(x, z, r, depth) { for (let j = Math.max(1, Math.floor((z - r - z0) / C)); j < Math.min(R - 1, (z + r - z0) / C); j++) for (let i = Math.max(1, Math.floor((x - r - x0) / C)); i < Math.min(W - 1, (x + r - x0) / C); i++) { const q = Math.hypot(x0 + (i + 0.5) * C - x, z0 + (j + 0.5) * C - z) / r; if (q < 1) { D[j * W + i] += depth * (1 - q * q); wet[Math.floor(j / S) * TW + Math.floor(i / S)] = 1; } } } };
 }
 
+// Frozen solid: everyone who asks is told there is no water here.
+const STILL = { x: 0, z: 0 }, no = () => {}, DRY_LAND = { texture: null, at: () => 0, flow: () => STILL, update: no, push: no, pour: no, dig: no, surge: no, surging: false };
 export function createWater({ scene, time, tex, cell, ...ground }) {
+  if (ground.frozen) return DRY_LAND;
   const f = createFlow(ground), { x0, z0, seaZ } = ground, out = new Uint8Array(W * R * 4), wt = new THREE.DataTexture(out, W, R); wt.minFilter = wt.magFilter = THREE.NearestFilter; wt.needsUpdate = true; let was = new Set(), acc = 0; const tick = PHONE ? 1 / 22 : 1 / 30;
   // Level packed into two bytes (0 = dry), dampness, foam. Dry cells beside water borrow its level so the edge meets the bank cleanly.
   function paint() {

@@ -3,32 +3,15 @@ import * as THREE from 'three';
 import { PHONE } from '../look.js';
 import { toy } from '../models.js';
 import { createKit, R, S } from './town-kit.js';
-import * as sfx from '../audio.js';
+import { createRange, plain } from './range.js';
 const { smoothstep } = THREE.MathUtils;
-const PEAKS = [[4, -158, 74, 66], [-82, -196, 92, 84], [90, -204, 98, 88], [-158, -176, 76, 74], [164, -186, 84, 80], [44, -250, 124, 92], [-36, -256, 130, 92], [-118, -270, 118, 90], [130, -272, 122, 92], [-205, -230, 105, 90], [210, -236, 110, 90]];
-const ridge = (x, z) => 1 - Math.abs(S(x * 0.11 + S(z * 0.07) * 1.7)) * 0.55 - Math.abs(S(z * 0.13 + x * 0.05)) * 0.35;
-export const hill = (x, z) => { let p = 0; for (const [a, b, h, r] of PEAKS) { const d = Math.hypot(x - a, (z - b) * 1.05) / r; if (d < 1) p = Math.max(p, h * (1 - d) ** 1.3 * (0.86 + 0.24 * ridge(x, z) * smoothstep(d, 0.02, 0.3))); } return smoothstep(-z, 60, 132) * (17 + 4 * S(x * 0.021 + 1) + 3 * S(x * 0.053 + z * 0.03) + 1.2 * S(x * 0.13 + z * 0.09)) + p * smoothstep(-z, 84, 118); };
-const RUNS = [[-62, 6, 0.05], [-22, 7, 0.045], [34, 7, 0.055], [70, 6, 0.04]], runX = ([a, w, f], z) => a + S(z * f) * w, FACE = [4, -117, 2.5];
+const RUNS = [[-62, 6, 0.05], [34, 7, 0.055]], runX = ([a, w, f], z) => a + S(z * f) * w, hill = plain;
 
 export function createTown(ctx) {
   const { scene, L, time, cloud, burst } = ctx, kit = createKit(ctx), { W0, mat, many, alive, fair, pick, col, o3, spots } = kit;
-  // ---- The mountains. Snow where it can lie, rock where it can't, and pistes combed every morning
-  { const nx = PHONE ? 150 : 220, nz = PHONE ? 80 : 120, g = new THREE.PlaneGeometry(520, 260, nx, nz); g.rotateX(-Math.PI / 2); g.translate(0, 0, W0 - 24 - 130); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { let z = p.getZ(i); z = -50.8 - (-54 - z) ** 1.25 / 260 ** 0.25; p.setZ(i, z); p.setY(i, hill(p.getX(i), z) - 0.05); } g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.8 }); m.onBeforeCompile = sh => { sh.uniforms.uT = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP,vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position; vG=normal;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vP,vG; uniform float uT; float hh(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5); } float nn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec2 P=vP.xz; float big=nn(P*.07),mid=nn(P*.35),fine=nn(P*2.),up=normalize(vG).y; vec3 snow=mix(vec3(.56,.70,.93),vec3(.86,.91,.98),smoothstep(.2,.8,big*.5+mid*.35+fine*.15)); float strata=nn(vec2(P.x*.05,vP.y*.55+mid*1.5));
-          vec3 rock=mix(vec3(.23,.26,.36),vec3(.45,.47,.57),strata*.7+fine*.3); float r=smoothstep(.66,.54,up+(mid-.5)*.20+(fine-.5)*.08); r*=smoothstep(14.,30.,vP.y); vec3 c=mix(snow,rock,r);
-          float run=9.; ${RUNS.map(([a, w, f]) => `run=min(run,abs(P.x-(${a.toFixed(1)}+sin(P.y*${f})*${w.toFixed(1)})));`).join(' ')} float on=smoothstep(4.6,4.2,run+(fine-.5)*.3)*smoothstep(-150.,-135.,P.y); float cord=mix(.5+.5*sin(P.x*14.),.5,smoothstep(.25,.7,fwidth(P.x)*2.2)); c=mix(c,mix(vec3(.72,.84,.98),vec3(.96,.985,1.),cord),on); c=mix(c,vec3(.60,.74,.93),on*smoothstep(3.7,4.3,run)*.6);
-          c*=1.-.14*smoothstep(.5,.9,.5+.25*(sin(P.x*.05+uT*.16+sin(P.y*.06))+sin(P.y*.08-uT*.07+sin(P.x*.04+1.3)))); diffuseColor.rgb=c; }`); };
-    const M = new THREE.Mesh(g, m); M.receiveShadow = true; M.frustumCulled = false; scene.add(M); }
-  const offRun = (x, z, m = 0) => RUNS.every(q => Math.abs(x - runX(q, z)) > 5.5 + m), clear = (x, z, m = 0) => offRun(x, z, m) && !(Math.abs(x - FACE[0]) < 21 && z < -80) && Math.abs(x + 42) > 4;
+  const range = createRange(ctx, mat);
+  const offRun = (x, z, m = 0) => RUNS.every(q => Math.abs(x - runX(q, z)) > 5.5 + m), clear = (x, z, m = 0) => offRun(x, z, m) && Math.abs(x + 42) > 4;
   { const a = [], b = []; for (let i = 0; i < 620 && a.length + b.length < (PHONE ? 150 : 210); i++) { const x = (R(i) * 2 - 1) * 130, z = -61 - R(i + 300) ** 1.3 * 78; if (!clear(x, z) || R(i + 9) > 0.55 + 0.45 * S(x * 0.09 + z * 0.06)) continue; const y = hill(x, z); if (y > 40) continue; (i % 2 ? a : b).push([x, y - 0.3, z, 0.95 + R(i + 50) * 0.85, i]); } const t = pick([0xffffff, 0xe3f2ff, 0xd2ecd8]); for (const l of [a, b]) fair(alive(many(toy('n_pine_far'), l, mat, t), 0.05, 0.05, 0.12), 3, 0.03, 'Christmas tree, off duty'); }
-  // ---- The Old Man. Asleep, and everyone would like to keep it that way
-  const [fx, fz, fs] = FACE, fy = hill(fx, fz + 4) + 22, old = new THREE.Group(), bit = n => { const m = new THREE.Mesh(toy(n), mat); m.receiveShadow = true; old.add(m); return m; }, face = bit('m_face'), lids = bit('m_lids'), eyes = bit('m_eyes'), mouth = bit('m_mouth'); eyes.visible = mouth.visible = false; old.position.set(fx, fy, fz); old.rotation.x = -0.34; old.scale.setScalar(fs); scene.add(old); face.frustumCulled = false;
-  const nose = fz + 4.2 * fs, perchY = fy + 1.2 * fs; let woken = 0, sneezed = false, snore = 2;
-
   // ---- The street: two ruts in the snow, and pavements somebody has gritted
   { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'), D = 20.2, Y = z => z / D * 1024, X = m => m / 20 * 1024, box = (k, a, b, w, h) => { x.fillStyle = k; x.fillRect(X(a), Y(b), X(w), Y(h)); }; let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
     box('#b9a99c', 0, 0, 20, 4.1); for (let j = 0; j < 6; j++) for (let i = 0; i < 28; i++) { const k = 176 + r() * 46; x.fillStyle = `rgb(${k},${k * 0.95},${k * 0.92})`; x.beginPath(); x.roundRect(X((i + (j % 2) * 0.5) * 20 / 28) + 2, Y(j * 0.66) + 2, X(20 / 28) - 4, Y(0.66) - 4, 12); x.fill(); }
@@ -56,19 +39,10 @@ export function createTown(ctx) {
   { const v = new THREE.Vector3(); for (const s of [-2, 2]) { const c = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => rope(i / 40, v).clone().setX(CX + s))); scene.add(new THREE.Mesh(new THREE.TubeGeometry(c, 90, 0.05, 4), new THREE.MeshBasicMaterial({ color: 0x3a4660 }))); } }
   const cabins = many(toy('c_gondola'), Array.from({ length: 12 }, () => [0, 0, 0]), mat, pick(PAINT)), SK = PHONE ? 26 : 40, skiers = many(toy('n_skier'), Array.from({ length: SK }, () => [0, 0, 0]), mat, pick(PAINT)); cabins.frustumCulled = skiers.frustumCulled = false; const v = new THREE.Vector3();
   const stacks = fronts.filter(f => f.n !== 'c_church'); let puff = 0;
-  return kit.open({ lampL, hill, flood: 'snow', target: [fx, nose], perchY, perch: b => (!sneezed && Math.abs(b.x - fx) < 9 && Math.abs(b.z - nose) < 9 && (b.vy <= 0 || woken) ? perchY : 0),
-    payoff() { woken = 0.001; burst(fx, perchY + 12, nose, 0.3, 10, 0xffffff); },
-    gaze(dt, t, ball, api) { // He wakes. He considers it. He has a cold.
-      ball.vx = ball.vz = 0; if (t > 1.1 && lids.visible) { lids.visible = false; eyes.visible = true; sfx.creak(); api.shake(0.5); cloud(fx, fy + 3, fz + 14, 14, 1.2, 12, [0xffffff], -2); }
-      const in_ = smoothstep(t, 2.5, 3.9); old.scale.set(fs * (1 + in_ * 0.05), fs * (1 + in_ * 0.07), fs * (1 - in_ * 0.12)); if (t > 1.1) eyes.position.y = 0.12 * S(t * 3) + in_ * 0.3; if (!sneezed) old.position.x = fx + S(t * 47) * 0.12 * in_;
-      if (t > 2.5 && !mouth.visible) { mouth.visible = true; api.banner('Ah… ahh…'); sfx.wind(); }
-      if (t > 4 && !sneezed) { sneezed = true; old.scale.set(fs, fs * 0.94, fs * 1.12); api.banner('CHOO!'); sfx.crash(); sfx.splat(); sfx.rumble(); api.shake(1.6); ball.air = true; ball.vy = 62; ball.squash = -0.3; for (let i = 0; i < 3; i++) cloud(fx, fy - 6, fz + 18 + i * 8, 24, 2 + i, 20, [0xffffff, 0xe6f0ff], 3); for (const [i, c] of [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5].entries()) burst(fx + (i - 1.5) * 9, fy + 10, fz + 26, 0.35, 15, c); }
-      if (sneezed) { ball.vz = 9; old.position.x = fx; if (Math.random() < dt * 3) { burst(ball.x + (Math.random() - 0.5) * 30, ball.y + (Math.random() - 0.5) * 16, ball.z - 8, 0.3, 11, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0x7dff8a][Math.random() * 5 | 0]); } if (Math.random() < dt * 8) cloud(fx + (Math.random() - 0.5) * 60, hill(fx, -95) + 3, -95 + Math.random() * 20, 1, 3, 6, [0xffffff], 1); }
-      return true; },
+  return kit.open({ lampL, hill, flood: 'snow', range,
     each(dt, T, x, z, r) {
       for (let i = 0; i < 12; i++) { const up = i % 2, u = (T * 0.016 + i / 12 * 2) % 2, f = u % 1, a = up ? f : 1 - f; rope(a, v); o3.position.set(CX + (up ? 2 : -2), v.y - 3.3, v.z); o3.rotation.set(0, 0, S(T * 1.1 + i) * 0.05); o3.scale.setScalar(1); o3.updateMatrix(); cabins.setMatrixAt(i, o3.matrix); } cabins.instanceMatrix.needsUpdate = true;
-      for (let i = 0; i < SK; i++) { const q = RUNS[i % 4], sp = 0.05 + R(i) * 0.04, f = (T * sp + R(i + 40)) % 1, Z = -142 + f * 80, sw = S(f * 46 + i), X = runX(q, Z) + sw * 3, tum = R(i + 3) < 0.25 && f > 0.55 && f < 0.72; o3.position.set(X, hill(X, Z) + (tum ? 0.6 : 0), Z); o3.rotation.set(tum ? T * 9 : 0.12, Math.cos(f * 46 + i) * 0.8, tum ? 0 : -sw * 0.25); o3.scale.setScalar(1.25); o3.updateMatrix(); skiers.setMatrixAt(i, o3.matrix); } skiers.instanceMatrix.needsUpdate = true; // one in four is having a worse day
-      if (!woken) { const b = S(T * 1.1); old.scale.set(fs, fs * (1 + 0.012 * b), fs); if ((snore -= dt) < 0) { snore = 5.7; cloud(fx, fy - 3, fz + 16, 4, 0.9, 2, [0xffffff, 0xe9f2ff], 2.5); } }
+      for (let i = 0; i < SK; i++) { const q = RUNS[i % 2], sp = 0.05 + R(i) * 0.04, f = (T * sp + R(i + 40)) % 1, Z = -132 + f * 70, sw = S(f * 46 + i), X = runX(q, Z) + sw * 3, tum = R(i + 3) < 0.25 && f > 0.55 && f < 0.72; o3.position.set(X, hill(X, Z) + (tum ? 0.6 : 0), Z); o3.rotation.set(tum ? T * 9 : 0.12, Math.cos(f * 46 + i) * 0.8, tum ? 0 : -sw * 0.25); o3.scale.setScalar(1.25); o3.updateMatrix(); skiers.setMatrixAt(i, o3.matrix); } skiers.instanceMatrix.needsUpdate = true; // one in four is having a worse day
       if ((puff -= dt) < 0 && stacks.length) { puff = 0.5; const f = stacks[(Math.random() * stacks.length) | 0]; if (Math.abs(f.x - x) < 45 && !f.item.st) cloud(f.x + f.w * (f.n === 'c_chalet' ? -0.24 : 0.26) * f.k, f.h * f.k + 0.3, f.z - 1, 1, 0.18, 0.2, [0xffffff, 0xe9edf2], 1.4); }
     } });
 }

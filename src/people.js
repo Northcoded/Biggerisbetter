@@ -11,7 +11,7 @@ const body = (label, rng) => (/mother|woman|instructor|influencer/i.test(label) 
 
 export function createPeople(specs, rng, scene, dogs, cold) { // cold: everyone sensible gets a padded suit and a bobble hat
   const cast = specs.map((p, i) => { const label = p.label || LABELS[i % LABELS.length], c = COSTUMES[p.hat]; return { label, actor: c?.[0] || (p.skin ? 'man' : body(label, rng)), dye: c?.[1] || (p.skin && !c ? 'burnt' : null), wear: c?.[2] || (!p.hat && rng() < 0.3 ? ['straw'] : null) }; });
-  if (cold) cast.forEach((c, i) => { const p = specs[i], k = Math.abs(Math.sin(i * 12.9) * 43758.5) % 1; if (c.wear?.[0] === 'straw') c.wear = null; if (p.bare || c.dye || /veil|top|registrar|doctor/.test(p.hat || '')) return; c.suit = 1 + i % 6; c.wear = [...(c.wear || ['bobble']), ...(!p.pose && !p.st && !p.scene && k < 0.45 ? ['ski'] : [])]; });
+  if (cold) cast.forEach((c, i) => { const p = specs[i], k = Math.abs(Math.sin(i * 12.9) * 43758.5) % 1; if (c.wear?.[0] === 'straw') c.wear = null; if (p.bare || c.dye || /veil|top|registrar|doctor/.test(p.hat || '')) return; c.suit = 1 + i % 6; c.wear = [...(c.wear || ['bobble']), ...(p.pose === 'ski' || (!p.pose && !p.st && !p.scene && k < 0.45) ? ['ski'] : [])]; });
   const counts = { man: 0, woman: 0, lanky: 0, dog: dogs }; for (const c of cast) counts[c.actor]++;
   const actors = createActors(scene, counts);
   const people = specs.map((p, i) => {

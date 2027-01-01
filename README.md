@@ -38,8 +38,9 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space. A second per
 - `src/levels/beach-town.js` - the high street and the hill behind it: houses, signs, nosy residents, traffic, crops, animals, windmill. Its `jolt` makes the town hop when something heavy lands.
 - `src/levels/town-smash.js` - the ending: houses, lamps, cars and livestock torn up and carried off on the ball, and the sea coming in after you. The timer and the hill finale are in `beach-level.js`.
 - `src/levels/beach-world.js` - the sea, the boulders and the dune grass. `effects.js` holds the sun and particles every level shares; `town-kit.js` and `rules.js` hold the town and the order of events.
-- `src/levels/snow.js`, `snow-level.js`, `snow-world.js`, `snow-town.js` - the ski resort: layout, what each object turns into in the cold, ponds and snowfall, and the village under the sleeping mountain. `src/snowball.js` is you, `src/rink.js` is the ice that breaks.
-- `src/hill.js` - the slope. Everything is simulated flat; the hill lifts the picture and hands gravity the gradient. Its shape is the `SLOPES` list in `snow.js`.
+- `src/levels/snow.js`, `snow-level.js`, `snow-world.js`, `snow-town.js` - the mountain run: a kilometre of hill that stocks itself ahead of you in twelve-metre stretches, what each object turns into in the cold, and the village at the bottom. `src/snowball.js` is you, `src/rink.js` is the ice that cracks and trickles.
+- `src/levels/snow-rules.js` - how the snow level goes: downhill, through the village, then off into the mountains. `src/levels/range.js` is the mountains, every one of which can be rolled up.
+- `src/hill.js` - the slope. Everything is simulated flat and straight; the hill lifts and bends the picture and hands gravity the gradient. Its shape is the `SLOPES` list in `snow.js`. `src/ground.js` keeps a window of soft snow that travels down with you.
 - Add `?level=snow` to the address to go straight there.
 - `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 
