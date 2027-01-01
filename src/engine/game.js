@@ -88,7 +88,7 @@ for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 +
 for (const e of ents) if (e.T && !e.person && e.st !== 'hidden' && e.st !== 'roof' && !e.isGate) { e.T.count = (e.T.count || 0) + 1; e.T.eats = e.need; }
 const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
 const stuck = [], bodies = createBodies({ L, sand, huts: bricks.huts, phone: PHONE });
-const rules = level.createRules({ L, ents, world, sand, take, release, say, toast, blast, seat: (m, b) => gags.seat(m, b), openGate: () => bodies.openGate(), slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });
+const rules = level.createRules({ ball, banner: t => banner(t), uproot, bump, L, ents, world, sand, take, release, say, toast, blast, seat: (m, b) => gags.seat(m, b), openGate: () => bodies.flatten(), slow: t => { slowmo = t; }, shake: t => { shake = Math.max(shake, t); } });
 
 // ---------- Cloth and fire
 const cloth = createCloth(scene, dissolve(surface({ vertexColors: true, side: THREE.DoubleSide, fixed: 2 }))), fire = createFire(scene);
@@ -305,6 +305,12 @@ function physics(dt, from) {
   // The bank of sand in front of the ball carries whatever is lying in it.
   const sp = Math.hypot(ball.vx, ball.vz); if (!ball.air && sp > 0.6 && rules.onGround(ball)) { const r = ball.r, R = r * 1.75 + 0.3; for (const e of grid.query(ball.x, ball.z, R, wakeList)) { if (!e.b || e.mode2 !== 'free' || (e.person && e.st !== 'tumble')) continue; const ex = e.x - ball.x, ez = e.z - ball.z, d = Math.hypot(ex, ez) || 0.1, ahead = (ex * ball.vx + ez * ball.vz) / (d * sp); if (d > R || ahead < -0.2 || e.y - e.thin > r) { if (d < r * 1.3 + e.foot) e.b.wakeUp(); continue; } e.b.wakeUp(); const k = (1 - d / (R + e.foot)) * (0.4 + 0.6 * ahead) * Math.min(1, r / Math.max(0.2, e.long)) * dt * (r >= e.need ? 7 : 11); bodies.shove(e, (ball.vx * 0.8 + ex / d * sp * 0.5) * k, sp * 0.3 * k, (ball.vz * 0.8 + ez / d * sp * 0.5) * k, 0.8); } }
 }
+// Whole buildings. They bring their occupants.
+function uproot(it) {
+  ball.grown = (Math.cbrt(ball.grown) + it.gain * 0.85) ** 3; ball.pulseV += it.big ? 2.2 : 0.4; ball.squash = Math.max(ball.squash, it.big ? 0.12 : 0.03); combo++; comboT = 1.4; best = Math.max(best, combo); tally[it.label] = (tally[it.label] || 0) + 1; toast(it.label);
+  if (it.wall) { sfx.crunch(1); return; } if (it.big) { sfx.boing(0.45); sfx.crash(); shake = Math.max(shake, 0.5); if (it.folk?.length) for (let i = 0; i < Math.min(3, it.folk.length); i++) setTimeout(() => sfx.eek(0.8 + Math.random() * 0.7), i * 130); } else { sfx.pop(ball.r, combo, 0.1); if (it.cry === 'baa') sfx.baa(); else if (it.cry === 'moo') sfx.moo(); else if (it.cry === 'horn') sfx.horn(); }
+}
+function bump() { sfx.thud(1); sfx.boing(0.7); shake = Math.max(shake, 0.35); ball.squash = 0.14; }
 function take(e) {
   if (e.st === 'stuck' || /cling|towed/.test(e.st) || gags.hold(e)) return;
   { const sp = Math.hypot(ball.vx, ball.vz), k = Math.min(1, e.long / ball.r) * Math.min(1, sp / 4); if (k > 0.25 && state === 'play') for (const o of grid.query(e.x, e.z, e.foot + 0.5 + ball.r * 0.4, blastList)) { // whatever it was touching gets the rest of the bump
@@ -357,7 +363,7 @@ function moveBall(dt) {
   const bonk = brickHit || boundaryHit;
   if (bonk) { ball.squash = 0.12; sfx.thud(0.5); }
 
-  physics(dt, from); rules.boundBall(ball, ball.x, Math.max(ball.z, oz));
+  physics(dt, from); rules.boundBall(ball, ball.x, Math.max(ball.z, oz)); if (state === 'menu') { ball.x = L.start[0]; ball.z = L.start[1]; ball.vx = ball.vz = 0; } // no eating before the whistle
   // Roll: axis is up x velocity, so the top of the ball moves the way you're going.
   const dx = ball.x - ox, dz = ball.z - oz, d = Math.hypot(dx, dz);
   if (d > 1e-6) { ball.q.premultiply(q1.setFromAxisAngle(v1.set(dz / d, 0, -dx / d), d / r)).normalize(); }
@@ -367,7 +373,7 @@ function moveBall(dt) {
 // How deep the ball sits, what it ploughs up, and how the lie of the sand pushes back.
 function sinkIn(dt) {
   const r = ball.r, sp = Math.hypot(ball.vx, ball.vz), dry = rules.onGround(ball, 2.4, 0.3); ball.punch = Math.max(0, ball.punch - dt * r * 1.5);
-  if (!dry) { ball.gnd += -ball.gnd * Math.min(1, dt * 6); return; }
+  if (!dry) { ball.gnd += ((rules.floorAt?.(ball) || 0) - ball.gnd) * Math.min(1, dt * (ball.z < L.wall ? 14 : 6)); return; }
   const pool = sand.waterAt(ball.x, ball.z); if (pool > 0.02) { const f = sand.water.flow(ball.x, ball.z), k = pool < r * 0.5 && Math.hypot(f.x, f.z) < 0.7 ? 0 : Math.min(1, pool / (r * 0.7)) * Math.min(1, dt * 3.2); ball.vx += (f.x - ball.vx) * k; ball.vz += (f.z - ball.vz) * k; if (sp > 0.8) sand.water.push(ball.x, ball.z, r * 0.9 + 0.2, ball.vx, ball.vz); } if (pool > 0.03 && sp > 1.2 && !ball.air && Math.random() < 0.45) { const a = Math.atan2(ball.vx, ball.vz) + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7); world.puff(ball.x + Math.sin(a) * r * 0.5, 0.05, ball.z + Math.cos(a) * r * 0.5, 2, 0.04 + r * 0.03, 1.4 + r * 0.8, [0xffffff, 0xcdeeea]); if (Math.random() < 0.12) sfx.splash(0.25); }
   const h = sand.height(ball.x, ball.z), s = r * 0.5, gx = (sand.height(ball.x + s, ball.z) - sand.height(ball.x - s, ball.z)) / (2 * s), gz = (sand.height(ball.x, ball.z + s) - sand.height(ball.x, ball.z - s)) / (2 * s);
   const want = Math.max(h - r * 0.19 - 0.012, -r * 0.27 - 0.03) - ball.punch; ball.gnd += (want - ball.gnd) * Math.min(1, dt * (want < ball.gnd ? 14 : 7));
@@ -439,15 +445,16 @@ const gags = createGags({ scene, ball, ents, grid, bodies, sand, L, world, sfx, 
 // ---------- Everybody notices
 let shook = 0;
 function startle(x, z, R) { for (const e of grid.query(x, z, R, swirlList)) if (e.person && e.st === 'idle' && e.hut === undefined) e.shock = 0.7 + Math.random() * 0.7; for (const e of guards) if (Math.hypot(e.x - x, e.z - z) < R * 1.5) e.shock = 1.2; }
-let fans = 0; const guards = ents.filter(e => e.st === 'perch');
+let fans = 0, bored = 0; const guards = ents.filter(e => e.st === 'perch');
 function gawp(e, dt, d, dx, dz) { if (e.treat > 0 && e.st === 'idle') { gags.crave(e, dt); return; } // heads follow the ball; anyone with nothing better to do turns round, points or films it
-  const r = ball.r, keen = e.phase * 5 % 1 < 0.8 && r > 0.42 && !e.scene && e.st === 'idle' && !e.pose && e.hut === undefined, on = r > 0.38 && d < r * 5 + (keen ? 24 : 13), t = Math.atan2(-dx, -dz) - e.yaw, rel = Math.atan2(Math.sin(t), Math.cos(t)); if (e.shock > 0) e.shock -= dt;
+  const r = ball.r, menu = state === 'menu', keen = e.phase * 5 % 1 < 0.8 && (r > 0.42 || menu) && !e.scene && e.st === 'idle' && !e.pose && e.hut === undefined, on = (r > 0.38 || menu) && d < r * 5 + (keen ? 24 : 13), t = Math.atan2(-dx, -dz) - e.yaw, rel = Math.atan2(Math.sin(t), Math.cos(t)); if (e.shock > 0) e.shock -= dt;
   e.gaze = (e.gaze || 0) + ((on && e.st !== 'lie' ? THREE.MathUtils.clamp(rel, -1.15, 1.15) : 0) - (e.gaze || 0)) * Math.min(1, dt * 6); if (e.pose || (e.st !== 'idle' && e.st !== 'perch')) { e.gawk = 0; return; }
   e.gawk = on && Math.abs(rel) < 1 ? 1 + Math.floor(e.phase * 7) % 4 : 0; if (on && Math.abs(rel) > 0.1) { e.yaw += rel * Math.min(1, dt * 3.5); e.dirty = true; }
   // The keen ones wander over for a better look, and stop just short of regretting it.
   const spot = (e.phase * 3.7 % 1 - 0.5) * (innerWidth < innerHeight ? 1.5 : 2.6), far = r * 3 + 4.2 + e.phase * 0.22, sx = ball.x + Math.sin(spot) * far - e.x, sz = Math.max(L.wall + 2, ball.z - Math.cos(spot) * far) - e.z, S = Math.hypot(sx, sz), was = e.stroll;
   e.stroll = keen && on && !(e.shock > 0) && !(e.soak > 0) && (was ? S > 0.5 : S > 2.2) && fans < 12;
   if (e.stroll) { fans++; const s = Math.min(S * 2 + 0.5, 2.6 + r * 0.8), t = Math.atan2(sx, sz) - e.yaw; e.yaw += Math.atan2(Math.sin(t), Math.cos(t)) * Math.min(1, dt * 7); e.gaze = THREE.MathUtils.clamp(rel, -1.15, 1.15); e.gawk = 2; e.x += sx / S * s * dt; e.z += sz / S * s * dt; e.dirty = true; return; }
+  if (e.gawk && bored > 7 && Math.floor(bored / 7) % 2) e.gawk = 5; // nothing is happening, so they make their own fun
   if (e.st === 'perch') { e.gawk = on ? d < r * 3 + 9 ? 4 : 1 : 0; if (on && (e.tweet = (e.tweet ?? 1) - dt) < 0) { e.tweet = 9 + Math.random() * 6; sfx.whistle(); say(e, pick(e.lines), 1.6); } }
 }
 function takeOff(e, dx, dz) { // gulls leave, loudly, and land somewhere they think is safer
@@ -463,7 +470,7 @@ function shakeTree(e) { // palms are not just for decoration
 function moveEnts(dt) {
   const r = ball.r, limit = L.half - 1.5, rushing = Math.hypot(ball.vx, ball.vz) > 2;
   if (shake > 0.22 && shake > shook + 0.08) { startle(ball.x, ball.z, 6 + r * 7); if (world.jolt(shake, ball.x, ball.z)) sfx.carAlarm(); } shook = shake;
-  fans = 0; for (const e of guards) if (e.st === 'perch') gawp(e, dt, Math.hypot(e.x - ball.x, e.z - ball.z), e.x - ball.x, e.z - ball.z);
+  bored = Math.hypot(ball.vx, ball.vz) < 0.4 && !ball.air ? bored + dt : 0; fans = 0; for (const e of guards) if (e.st === 'perch') gawp(e, dt, Math.hypot(e.x - ball.x, e.z - ball.z), e.x - ball.x, e.z - ball.z);
   for (const e of ents) {
     if (e.st === 'stuck' || e.st === 'roof' || e.st === 'hidden' || e.st === 'topple' || e.st === 'perch') { grid.remove(e); continue; }
     if (e.b && e.mode2 === 'free') { // the shared world is in charge of it
@@ -600,9 +607,9 @@ function placeCam(dt) {
   const k = 1 - Math.exp(-dt * 5), tall = innerWidth < innerHeight ? 1.08 : 1, menu = state === 'menu', from = stage ? L.stages[stage - 1][0] * 1.16 : L.start_r * 1.15, hold = from + Math.max(0, ball.r - from * 1.3) * 0.8;
   // A heavy, damped pull-back: it eases in, drifts out over a couple of seconds and eases to a stop.
   for (let n = 0; n < 3; n++) { zoomV += ((hold - zoom) * 3.6 - zoomV * 3.8) * dt / 3; zoom += zoomV * dt / 3; }
-  const D = (menu ? 5.2 : 2.4 + zoom * 13 - Math.max(0, zoom - 2.2) * 2.6) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
-  look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9 + Math.max(0, ball.y - ball.r * 2) * 0.55, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
-  const side = L.half - 5 - D * 0.16; // clear of the rocks at either end
+  const D = (menu ? 5.2 : 2.4 + zoom * 13 - Math.max(0, zoom - 2.2) * 2.6 - Math.max(0, zoom - 3.3) * 4.6) * tall; const film = rules.active; cine += ((film ? 1 : 0) - cine) * (1 - Math.exp(-dt * 3.5));
+  look.lerp(film ? v1.set(...rules.cinematicLook) : v1.set(ball.x + ball.vx * 0.12, ball.r * 0.9 + Math.max(0, ball.gnd) + Math.max(0, ball.y - ball.gnd - ball.r * 2) * 0.55, ball.z + ball.vz * 0.1 - 0.4 - zoom * 2.1), k);
+  const side = rules.inTown ? 52 : L.half - 5 - D * 0.16; // clear of the rocks at either end
   camAt.set(THREE.MathUtils.clamp(look.x, -side, side), look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
   camera.lookAt(look);
@@ -611,6 +618,7 @@ function hud(dt) {
   const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 9 ? Math.min(1, comboT * 2) : 0; if (combo > 9 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? '×2' : '×' + combo; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';
   $('goaltext').textContent = rules.goalText(ball, beaten);
   { const k = powers.kind, el = $('power'); el.hidden = !k; if (k) { if (el.k !== k) { el.k = k; $('powername').textContent = POWERS[k].name; el.style.setProperty('--c', '#' + POWERS[k].color.toString(16).padStart(6, '0')); } $('powerfill').style.transform = `scaleX(${powers.part})`; } else el.k = null; }
+  { const on = rules.rush > 0; if (on !== hud.rush) { hud.rush = on; if (on) show.stop(); document.body.classList.toggle('chaos', on); } if (on) { const s = Math.ceil(rules.rush * 24); if ($('clock').n !== s) { $('clock').n = s; $('clock').textContent = s; } $('chaosfill').style.transform = `scaleX(${rules.rush})`; } }
   if (show.chaos > 0) { const s = Math.ceil(show.chaos); if ($('clock').n !== s) { $('clock').n = s; $('clock').textContent = s; } $('chaosfill').style.transform = `scaleX(${show.chaos / CHAOS})`; }
   $('fill').style.transform = `scaleX(${Math.min(1, (ball.r - L.start_r) / (L.goal - L.start_r))})`;
   if (toastT > 0 && (toastT -= dt) <= 0) { $('toast').style.opacity = 0; $('toast').classList.remove('big'); }
@@ -622,13 +630,13 @@ function hud(dt) {
 function step(dt) {
   clock += dt;
   if (state !== 'done') {
-    if (rules.active) rules.tick(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z, ball.r); tide(dt); if (!benchmarkMode) show.step(dt, state === 'play' && !rules.active && !beaten); dogWatch(dt); moveEnts(dt); gags.step(dt); ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { show.stop(); gags.clear(); powers.clear(); if (fever) endFever(); } tickNear(dt);
+    if (rules.active) rules.tick(dt); rules.step?.(dt); moveBall(dt); toss(dt); sand.update(dt, ball.x, ball.z, ball.r); tide(dt); if (!benchmarkMode) show.step(dt, state === 'play' && !rules.active && !beaten && !rules.inTown); dogWatch(dt); moveEnts(dt); gags.step(dt); if (state !== 'menu') ballContacts(dt); if (!benchmarkMode) powers.step(dt, ball, state === 'play' && !rules.active); if (rules.active) { show.stop(); gags.clear(); powers.clear(); if (fever) endFever(); } tickNear(dt);
     for (const e of ents) if (e.st !== 'stuck' && !(e.b && e.mode2 === 'free') && (e.dirty || e.person || e.dog)) { orient(e); if (e.rise > 0) { const k = Math.max(0, e.rise / 0.45); e.q.slerp(e.q1, k * k); e.y = e.hy + (Math.min(e.y0, e.hy) - e.hy) * k * k; } else if (e.y0 !== undefined) { e.y0 = undefined; if (e.st === 'flee' || e.st === 'idle') e.y = e.hy; } }
     updateAttachments(dt); tickFire(dt); tickRockets(dt); cloth.step(dt, ball, clock); bricks.update(dt, ball, brickApi);
-    if (ball.belly > 0) { const [left, bite] = digest(ball.belly, ball.grown, ball.r, dt); ball.belly = left; ball.grown += bite; } if (state === 'play' && !beaten) playT += dt;
-    ball.r += (Math.min(6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
+    if (ball.belly > 0) { const [left, bite] = digest(ball.belly, ball.grown, ball.r, dt); ball.belly = left; ball.grown += bite; } if (state === 'play' && !beaten && !rules.inTown) playT += dt;
+    ball.r += (Math.min(rules.cap || 6, Math.cbrt(ball.grown)) - ball.r) * Math.min(1, dt * 6);
     while (stage < L.stages.length && ball.r >= L.stages[stage][0] && !rules.active) { const text = L.stages[stage++][1]; if (!(L.stages[stage]?.[0] <= ball.r)) spurt(text); }
-    if (ball.r > 1.12 && state === 'play' && !benchmarkMode && !rules.active) show.startChaos();
+    if (ball.r > 1.12 && state === 'play' && !benchmarkMode && !rules.active && !rules.gateDown) show.startChaos();
     if ((comboT -= dt) <= 0) { if (fever) endFever(); combo = chain = 0; } if (fever && (fever -= dt) <= 0) endFever(); if (fever && Math.random() < dt * 22) { const a = Math.random() * 6.28, r = ball.r * 1.15; world.spray(ball.x + Math.cos(a) * r, ball.y + ball.r * (Math.random() * 1.4 - 0.3), ball.z + Math.sin(a) * r, ball.vx * 0.2, 1.5 + Math.random() * 2, ball.vz * 0.2, 0.03 + ball.r * 0.025, [0xff5a4e, 0xffc21f, 0x2fe0d0, 0xff6ad5][Math.random() * 4 | 0]); } ball.rush = Math.max(0, ball.rush - dt * 0.7);
     ball.pulseV += (-ball.pulse * 420 - ball.pulseV * 15) * dt; ball.pulse = Math.min(0.2, ball.pulse + ball.pulseV * dt);
     if (!beaten && rules.finished(ball)) finish();
@@ -642,7 +650,7 @@ function draw(dt) {
   m1.makeScale(r * (1 + s * 0.5), r * (1 - s), r * (1 + s * 0.5)).multiply(m2.makeRotationFromQuaternion(ball.q)); m1.setPosition(ballMesh.position); ballMesh.matrixAutoUpdate = false; ballMesh.matrix.copy(m1);
   placeCam(dt); camera.updateMatrixWorld(); seeThrough.uBall.value.copy(ballMesh.position).applyMatrix4(camera.matrixWorldInverse); seeThrough.uR.value = cine > 0.05 ? 0.01 : r;
   writeEnts(dt); gags.draw(clock); drawFire(dt); drawDrops(); powers.draw(dt, clock, ball, r, (x, z) => sand.height(x, z));
-  world.update(dt, ball.x, ball.z, r, camera.position); hud(dt); post.render();
+  world.update(dt, ball.x, ball.z, r, camera.position, ball); hud(dt); post.render();
 }
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function finish() {
@@ -653,7 +661,7 @@ function finish() {
   const fast = !old?.time || playT < old.time, more = !(old?.complaints >= complaints); $('record').textContent = !old ? 'First time down. That’s the one to beat.' : fast ? `New best time! It was ${mmss(old.time)}.` : more ? 'Most complaints yet!' : `Best time ${mmss(old.time)}, most complaints ${old.complaints}.`;
   try { localStorage.setItem(key, JSON.stringify({ time: fast ? playT : old.time, complaints: Math.max(complaints, old?.complaints || 0) })); } catch { /* fine */ }
   $('heard').textContent = `Complaints received: ${complaints} of ${SCENE_N}`; $('tally').replaceChildren(...done.map(s => text('li', s.title)), ...(done.length < all.length ? [text('li', `${all.length - done.length} still to cause`, 'todo')] : []));
-  const top = Object.entries(tally).filter(([k]) => k !== 'Power-ups').sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${n} × ${k.toLowerCase()}`); $('made').textContent = top.length ? `Mostly made of ${top.join(', ')}.` : ''; $('done').hidden = false; $('again').focus({ preventScroll: true }); $('card').scrollTop = 0;
+  const top = Object.entries(tally).filter(([k]) => k !== 'Power-ups' && k !== 'Hedge').sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${n} × ${k.toLowerCase()}`); $('made').textContent = top.length ? `Mostly made of ${top.join(', ')}.` : ''; $('done').hidden = false; $('again').focus({ preventScroll: true }); $('card').scrollTop = 0;
 }
 $('again').onclick = () => { $('again').disabled = $('keep').disabled = true; $('again').textContent = 'Putting it all back…'; setTimeout(() => location.reload(), 60); };
 $('go').onclick = () => { state = 'play'; $('start').hidden = true; document.body.classList.remove('menu'); $('go').blur(); sfx.startAudio(); if (benchmarkMode) startBenchmark(); };
@@ -707,7 +715,7 @@ function loop(now) {
 for (const [i, e] of ents.entries()) { e.bodyId = i; e.far = false; e.gy = e.gx = e.gz = 0; orient(e); }
 for (const e of ents) { if (/hidden|roof|perch|swim|buried|lie|hang/.test(e.st) || (e.person && (e.pose === 'sit' || e.hut !== undefined)) || (!e.person && !e.dog && !e.solid)) continue; bodies.add(e, e.person || e.dog || e.T?.mover ? 'led' : ROOTS[e.type] ? 'rooted' : 'free'); if (e.mode2 === 'free' && !e.sea) e.b.sleep(); }
 grid.rebuild(ents, e => !['stuck','roof','hidden','topple','perch'].includes(e.st));
-window.game = { bodies, knock, blast, powers, show, gags, poke, tide, get near() { return near; }, get fever() { return fever; }, get combo() { return combo; }, get best() { return best; }, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
+window.game = { bodies, knock, blast, powers, show, gags, rules, poke, tide, get near() { return near; }, get fever() { return fever; }, get combo() { return combo; }, get best() { return best; }, physicsStats, simClock, grid, sand, slam, camera, renderer, post, THREE, world, cloth, burning, ignite, SCENES, take, get complaints() { return complaints; }, ball, ents, bricks, input, tally, step, draw, L, get state() { return state; }, get towerDown() { return rules.gateDown; } };
 requestAnimationFrame(loop);
 $('go').textContent = benchmarkMode ? 'Run benchmark' : 'Roll'; $('go').disabled = false;
 

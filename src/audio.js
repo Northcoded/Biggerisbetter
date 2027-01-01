@@ -141,6 +141,9 @@ export const bark = () => { for (let i = 0; i < 2; i++) wob('sawtooth', 420, 210
 export const siren = () => { for (let i = 0; i < 3; i++) { wob('sawtooth', 330, 880, 0.55, 0.13, 4, 8, 2200, i * 1.0); wob('sawtooth', 880, 330, 0.5, 0.13, 4, 8, 2200, 0.5 + i * 1.0); } };
 export const carAlarm = () => { for (let i = 0; i < 6; i++) { tone('square', 880, 880, 0.16, 0.028, i * 0.4); tone('square', 660, 660, 0.16, 0.028, i * 0.4 + 0.2); } };
 export const flap = () => { for (let i = 0; i < 5; i++) hiss('bandpass', 700, 300, 0.07, 0.09, i * 0.1); };
+export const baa = () => wob('sawtooth', 430 + Math.random() * 120, 360, 0.5, 0.16, 17, 60, 1500);
+export const moo = () => wob('sawtooth', 130, 95, 0.9, 0.28, 5, 6, 520);
+export const horn = () => { tone('square', 392, 392, 0.3, 0.05); tone('square', 494, 494, 0.3, 0.05); };
 export const eek = k => tone('triangle', 760 * k, 1500 * k, 0.22, 0.12);
 // The old-movie scream. Rare on purpose: never twice within 35 seconds.
 let lastClassic = -20;

@@ -67,7 +67,7 @@ export function createGround(scene, renderer, L, time) {
   let sweep = 0;
   let swash = 3;
   function update(dt, x = 0, z = 0, r = 0.3) {
-    crumble(dt); follow(x, z, r); if ((swash -= dt) <= 0) { swash = 7 + Math.random() * 5; if (!water.surging) water.surge(0.1 + Math.random() * 0.1, 1.6); }
+    crumble(dt); follow(x, Math.max(z, L.wall + 8), r); if ((swash -= dt) <= 0) { swash = 7 + Math.random() * 5; if (!water.surging) water.surge(0.1 + Math.random() * 0.1, 1.6); }
     for (let i = 0; i < 3; i++) if (waves[i].w > 0) { waves[i].z += dt; if (waves[i].z * info[i].x > info[i].y) waves[i].w = 0; }
     // The tide slowly smooths what it reaches, one strip at a time: a few seconds in the surf, much longer up the beach.
     const w = 32, i0 = sweep * w, jt = Math.floor(cz(L.sea - 4)); sweep = (sweep + 1) % (NX / w); let any = false; for (let j = jt; j < NZ; j++) { const z = Z0 + (j + 0.5) * CELL, k0 = 1 - 0.006 - 0.07 * THREE.MathUtils.smoothstep(z, L.sea - 1.5, L.sea + 3); for (let i = i0; i < i0 + w; i++) { const k = j * NX + i; if (H[k] > 0.002 || H[k] < -0.002) { H[k] *= k0; any = true; } else H[k] = 0; } }

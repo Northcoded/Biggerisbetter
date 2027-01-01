@@ -98,6 +98,7 @@ export function createActors(scene, counts) {
       case 1: still(); limb(a, 'R_Upperarm', 'R', -1.5 + S(t * 9 + p) * 0.08, -0.05); bend(a, 'R_Forearm', -0.1); limb(a, 'L_Upperarm', 'L', 0.3, 0.8); bend(a, 'L_Forearm', 0, 0, -1.7); bend(a, 'Waist', -0.06, S(t * 1.5 + p) * 0.1); return 0;
       case 2: still(); arms(a, -1.15 + S(t * 2 + p) * 0.05, -0.12, -1.15 + S(t * 2 + p) * 0.05, -0.12, 0.85); bend(a, 'Waist', 0.05, S(t * 0.9 + p) * 0.2); return 0;
       case 3: still(); arms(a, -0.35, 2.15, -0.35, 2.15, 2.1); bend(a, 'Waist', -0.08, S(t * 2 + p) * 0.12); return 0;
+      case 5: { const w = Math.max(0, S(t * 3 - e.x * 0.75)) ** 2; still(); arms(a, 0, 0.35 + w * 2.5, 0, 0.35 + w * 2.5, 0.2); legs(a, -0.35 * (1 - w), 0.12, -0.35 * (1 - w), 0.12, 0.6 * (1 - w)); bend(a, 'Head', -0.2 * w); return 0.1 * w - 0.04; } // a Mexican wave
       case 4: still(); arms(a, 0, 2.45 + S(t * 8 + p) * 0.45, 0, 2.45 + S(t * 8 + p + 1) * 0.45, 0.25); legs(a, 0, 0.14, 0, 0.14); return 0;
     }
     if (e.scared) return clip(a, 'scared_01', t + p); return clip(a, 'look_around', t + p * 5);

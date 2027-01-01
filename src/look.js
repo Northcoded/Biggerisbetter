@@ -96,7 +96,7 @@ function contactShadows(camera) {
 
 // A clean, sculpted sky: soft blue, warm at the horizon, with fat rounded clouds lit from one side.
 function paintedSky() {
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 540); g.addColorStop(0, '#3f9fd8'); g.addColorStop(0.55, '#83c8ea'); g.addColorStop(0.86, '#cfe9ef'); g.addColorStop(1, '#f6ead2'); x.fillStyle = g; x.fillRect(0, 0, 2048, 540); x.fillStyle = '#e9dcc0'; x.fillRect(0, 540, 2048, 484);
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 540); g.addColorStop(0, '#3f9fd8'); g.addColorStop(0.55, '#83c8ea'); g.addColorStop(0.86, '#cfe9ef'); g.addColorStop(1, '#e6efe6'); x.fillStyle = g; x.fillRect(0, 0, 2048, 540); x.fillStyle = '#dbe9e3'; x.fillRect(0, 540, 2048, 484);
   let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
   for (let k = 0; k < 15; k++) { const X = (k + 0.2 + r() * 0.6) / 15 * 2048, Y = 455 - r() * 170, w = 60 + r() * 95 * (Y < 380 ? 1.2 : 0.7), blobs = Array.from({ length: 9 }, (_, i) => { const t = i / 8 * 2 - 1; return [X + t * w, Y - (1 - t * t) * w * 0.3 * (0.6 + r() * 0.7), w * (0.17 + (1 - t * t) * 0.2) * (0.8 + r() * 0.4)]; });
     for (const wrap of [-2048, 0, 2048]) for (const [dy, col, f] of [[0, '#b9d5e4', 1], [-0.16, '#dfeef3', 0.93], [-0.3, '#ffffff', 0.8]]) { x.fillStyle = col; for (const [a, b, q] of blobs) { x.beginPath(); x.ellipse(a + wrap - q * (dy ? 0.1 : 0), b + q * dy, q * f, q * f * 0.86, 0, 0, 6.3); x.fill(); } if (!dy) x.fillRect(X + wrap - w, Y - 4, w * 2, w * 0.15); } }

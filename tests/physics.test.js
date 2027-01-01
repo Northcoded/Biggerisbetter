@@ -100,3 +100,7 @@ test('animation and physics never share a field on a character', async () => {
   const { readFileSync } = await import('node:fs'); const read = f => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
   assert.ok(/e\.was = \{/.test(read('engine/bodies.js'))); assert.ok(!/\be\.was\b/.test(read('actors.js')), 'physics owns e.was; people vanish if the animation uses it as a time');
 });
+test('every building in town can be grabbed by a ball that got past the tower', async () => {
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/levels/beach-town.js', import.meta.url), 'utf8'), needs = [...src.matchAll(/[hb]_\w+: \[([\d.]+), 0\.\d+, '/g)].map(m => +m[1]);
+  assert.ok(needs.length >= 6); assert.ok(Math.min(...needs) <= 3.1, 'something must be edible straight away'); assert.ok(Math.max(...needs) <= 5);
+});

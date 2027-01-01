@@ -36,12 +36,7 @@ export function createWorld(scene, L, renderer) {
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.03, 65); scene.add(sea);
 
   // ---- Sea wall, and the seaside town behind it
-  const solid = [], wx = 60 - L.gap, bx = (x, y, z) => new THREE.BoxGeometry(x, y, z), put = (g, c, x, y, z, rx, ry, rz) => solid.push(part(g, c, x, y, z, rx, ry, rz));
-  setSurf(4); const W0 = L.wall, town = createTown({ scene, L, time, cloud });
-  for (const s of [-1, 1]) {
-    solid.push(part(box(wx, 2.4, 1.6), 0xe6d2b8, s * (L.gap + wx / 2), 1.2, L.wall - 0.8), part(box(wx + 0.2, 0.28, 2.1), 0xf6ead6, s * (L.gap + wx / 2), 2.52, L.wall - 0.8), part(box(1.7, 4.1, 1.7), 0xe6d2b8, s * (L.gap + 0.85), 2.05, L.wall - 0.8), part(box(2.05, 0.26, 2.05), 0xf6ead6, s * (L.gap + 0.85), 4.2, L.wall - 0.8), part(new THREE.SphereGeometry(0.72, 24, 16), 0xf6ead6, s * (L.gap + 0.85), 4.95, L.wall - 0.8));
-  }
-  const sm = new THREE.Mesh(build(solid, false), surface({ vertexColors: true, rough: 0.9, side: THREE.DoubleSide })); sm.castShadow = sm.receiveShadow = true; scene.add(sm); setSurf(0);
+  setSurf(0); const W0 = L.wall, town = createTown({ scene, L, time, cloud, spray, burst, puff });
   // Boulders pile up into headlands either side.
   const inst = (g, list, mat) => { const m = new THREE.InstancedMesh(g, mat, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, s, ry, rx = 0, sy = s], i) => { o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.set(s, sy, s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = !PHONE; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m; };
   const rm = surface({ vertexColors: true }), A = [], B = [], C = [];
@@ -80,8 +75,8 @@ export function createWorld(scene, L, renderer) {
     for (let i = 0; i < 42; i++) { const p = ps[pi], a = i * 2.4, h = 1 - (i + 0.5) / 21, q = Math.sqrt(1 - h * h), s = power * (0.85 + Math.random() * 0.3); p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * q * s; p.vy = h * s; p.vz = Math.sin(a) * q * s; p.g = 2.5; p.drag = 1.8; p.s = size; p.life = p.max = 1 + Math.random() * 0.6; pts.setColorAt(pi, col.set(i % 5 ? color : 0xffffff).multiplyScalar(PHONE ? 1.5 : 3.5)); pi = (pi + 1) % N; }
     pts.instanceColor.needsUpdate = true;
   }
-  function update(dt, x, z, r, cam) {
-    time.value += dt; town.update(dt, x, z, r); ground.upload(); sea.material.uniforms.up.value += (Math.max(0, ground.water.level - 0.03) - sea.material.uniforms.up.value) * Math.min(1, dt * 5);
+  function update(dt, x, z, r, cam, ball) {
+    time.value += dt; town.update(dt, x, z, r, ball, cam); ground.upload(); sea.material.uniforms.up.value += (Math.max(0, ground.water.level - 0.03) - sea.material.uniforms.up.value) * Math.min(1, dt * 5);
     let activeParticles=false;
     for (let i = 0; i < N; i++) { const p = ps[i]; if (p.life <= 0) continue; activeParticles=true; p.life -= dt; p.vy -= p.g * dt; if (p.drag) { const k = 1 - p.drag * dt; p.vx *= k; p.vy *= k; p.vz *= k; } p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt; { const f = p.z < L.sea + 2 ? ground.height(p.x, p.z) + p.s * 0.3 : 0.02; if (p.y < f) { p.y = f; p.vx *= 0.7; p.vz *= 0.7; p.vy = 0; } } pts.setMatrixAt(i, m.compose(pv.set(p.x, p.y, p.z), pq, psv.setScalar(Math.max(0, p.s * p.life / p.max)))); }
     pts.visible=activeParticles; if(activeParticles)pts.instanceMatrix.needsUpdate = true;
@@ -98,5 +93,5 @@ export function createWorld(scene, L, renderer) {
     sun.shadow.mapPass?.dispose();sun.shadow.mapPass=null;
     sun.shadow.needsUpdate=true;
   }
-  return { spray, jolt: town.jolt, update, ground, puff, cloud, burst, setQuality };
+  return { spray, town, jolt: town.jolt, update, ground, puff, cloud, burst, setQuality };
 }

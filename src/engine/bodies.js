@@ -112,5 +112,5 @@ if (away && slow || away && e.wet) { b.sleep(); continue; } if (slow && !e.wet) 
       moved(e, floor);
     }
   }
-  return { seen, world, add, remove, free, lead, shove, step, read, wake, live, openGate() { if (gate) { owner.delete(gate.handle); world.removeCollider(gate, true); gate = null; } }, get awake() { let n = 0; for (const e of live) n += e.awake ? 1 : 0; return n; } };
+  return { seen, world, add, remove, free, lead, shove, step, read, wake, live, flatten() { for (const [h, o] of [...owner]) if (o === WALL && world.getCollider(h)) { world.removeCollider(world.getCollider(h), true); owner.delete(h); } gate = null; }, openGate() { if (gate) { owner.delete(gate.handle); world.removeCollider(gate, true); gate = null; } }, get awake() { let n = 0; for (const e of live) n += e.awake ? 1 : 0; return n; } };
 }
