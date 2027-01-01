@@ -612,7 +612,7 @@ function placeCam(dt) {
   const side = rules.inTown ? 52 : L.half - 5 - D * 0.16; // clear of the rocks at either end
   camAt.set(THREE.MathUtils.clamp(look.x, -side, side), look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
-  camera.lookAt(look);
+  if (menu) camera.lookAt(v1.copy(look).setY(look.y + (tall > 1 ? 0.95 : 0.35))); else camera.lookAt(look); // on the title, tip up: sky behind the logo, crowd below it, ball below them
 }
 function hud(dt) {
   const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 9 ? Math.min(1, comboT * 2) : 0; if (combo > 9 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? '×2' : '×' + combo; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';

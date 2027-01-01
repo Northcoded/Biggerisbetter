@@ -1,9 +1,9 @@
 // Characters with real skeletons, drawn in batches. Tripo made the models, bones and run/look-around moves;
 // the flailing, sitting, swimming and general despair are worked out here, bone by bone.
 import * as THREE from 'three';
-import { bytes, surface, actCol, actNor } from './look.js';
+import { unzip, surface, actCol, actNor } from './look.js';
 import { toy, scan } from './models.js';
-import binUrl from './models/actors.bin?inline';
+import binUrl from './models/actors.bin.gz?inline';
 import CAST from './models/actors.json';
 const MAN = CAST.who;
 // Looks beyond the everyday ones, for costumes: [hue shift, brightness, skin, how much colour is left].
@@ -15,7 +15,7 @@ const WEAR = {
   paper: { bone: 'Spine02' },
   crab: { bone: 'Head', geo: () => scan('crab', 0.3, 0.5, -Math.PI / 2).translate(0, 1.44, 0.27) },
 };
-const buf = bytes(binUrl).buffer, S = Math.sin, WIDE = 33 * 3;
+const buf = unzip(binUrl), S = Math.sin, WIDE = 33 * 3;
 
 const skinHead = `attribute vec4 bon, wts; uniform highp sampler2D tBones; mat4 bones(){ int row=gl_InstanceID; vec4 a=vec4(0.),b=vec4(0.),c=vec4(0.);
   for(int i=0;i<4;i++){ float w=wts[i]; if(w<=0.) continue; int x=int(bon[i]+.5)*3; a+=w*texelFetch(tBones,ivec2(x,row),0); b+=w*texelFetch(tBones,ivec2(x+1,row),0); c+=w*texelFetch(tBones,ivec2(x+2,row),0); } return transpose(mat4(a,b,c,vec4(0.,0.,0.,1.))); }`;

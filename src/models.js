@@ -1,13 +1,13 @@
 // Unpacks the stored models into geometries.
 import * as THREE from 'three';
-import { bytes } from './look.js';
-import packUrl from './models/pack.bin?inline';
-import toysUrl from './models/toys.bin?inline';
+import { unzip } from './look.js';
+import packUrl from './models/pack.bin.gz?inline';
+import toysUrl from './models/toys.bin.gz?inline';
 import PACK from './models/pack.json';
 import TOYS from './models/toys.json';
-import bigUrl from './models/big.bin?inline';
+import bigUrl from './models/big.bin.gz?inline';
 import BIG from './models/big.json';
-const big = bytes(bigUrl).buffer, pack = bytes(packUrl).buffer, toys = bytes(toysUrl).buffer;
+const big = unzip(bigUrl), pack = unzip(packUrl), toys = unzip(toysUrl);
 function read(m, buf) {
   const g = new THREE.BufferGeometry(), q = new Uint16Array(buf, m.p, m.n * 3), n8 = new Int8Array(buf, m.nr, m.n * 3), P = new Float32Array(m.n * 3), N = new Float32Array(m.n * 3);
   for (let i = 0; i < m.n * 3; i++) { P[i] = m.min[i % 3] + q[i] / 65535 * (m.max[i % 3] - m.min[i % 3]); N[i] = n8[i] / 127; }

@@ -1,5 +1,6 @@
 // Lighting, materials and post-processing. Scanned textures, objects and sky are from Poly Haven (CC0).
 import * as THREE from 'three';
+import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -21,6 +22,7 @@ import PACK from './models/pack.json';
 const nPack = Object.keys(PACK).length;
 
 export const bytes = uri => { const s = atob(uri.slice(uri.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+export const unzip = uri => { const b = gunzipSync(bytes(uri)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const image = url => new Promise((r, x) => { const i = new Image(); i.onload = () => r(i); i.onerror = x; i.src = url; });
 function sheet(parts, size, srgb, alpha) { // sheets of square tiles become one layered texture
   const count = parts.reduce((s, p) => s + p[1], 0), data = new Uint8Array(size * size * 4 * count), c = document.createElement('canvas'); let o = 0;

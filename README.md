@@ -36,7 +36,7 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space. A second per
 - `src/engine/show.js` - the surprises (whale, tidal wave, gull, giant crab, ducks and so on) and the Chaos Minute.
 - Reactions live in `game.js` under "Everybody notices" (heads follow the ball, gawkers gather, gulls take off, palms drop bananas).
 - `src/levels/beach-town.js` - the high street and the hill behind it: houses, signs, nosy residents, traffic, crops, animals, windmill. Its `jolt` makes the town hop when something heavy lands.
-- `src/levels/beach-smash.js` - the ending: houses, lamps, cars and livestock torn up and carried off on the ball, and the sea coming in after you. The timer and the hill finale are in `beach-level.js`.
+- `src/levels/town-smash.js` - the ending: houses, lamps, cars and livestock torn up and carried off on the ball, and the sea coming in after you. The timer and the hill finale are in `beach-level.js`.
 - `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.
 - `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 

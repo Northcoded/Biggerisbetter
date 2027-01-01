@@ -1,4 +1,5 @@
 // Turns rigged characters into compact skinned models: fewer bones, clips sampled at a fixed rate, recoloured outfits.
+import { gzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptDecoder, MeshoptSimplifier as Simp } from 'meshoptimizer';
 import * as THREE from '/home/claude/biggerisbetter/node_modules/three/build/three.module.js'; import sharp from 'sharp'; import fs from 'fs';
 await MeshoptDecoder.ready; await Simp.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
@@ -73,7 +74,7 @@ for (const name of process.argv.slice(2)) {
   const put = async (list, buf, size) => list.push({ input: await sharp(buf, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer(), left: layer % 2 * size, top: (layer >> 1) * size });
   await put(col, raw, T); nrm.push({ input: nPng, left: layer % 2 * NT, top: (layer >> 1) * NT }); await put(mask, await sharp(mk, { raw: { width: T, height: T, channels: 3 } }).resize(NT, NT).raw().toBuffer(), NT); layer++;
 }
-const O = '/home/claude/biggerisbetter/src/models/'; fs.writeFileSync(O + 'actors.bin', Buffer.concat(bins)); 
+const O = '/home/claude/biggerisbetter/src/models/'; fs.writeFileSync(O + 'actors.bin.gz', gzipSync(Buffer.concat(bins), { level: 9 })); 
 const sheet = (list, size, bg, q, file) => sharp({ create: { width: size * 2, height: size * 2, channels: 3, background: bg } }).composite(list).webp({ quality: q }).toFile(O + file);
 await sheet(col, T, { r: 128, g: 128, b: 128 }, 90, 'actors-color.webp'); await sheet(nrm, NT, { r: 128, g: 128, b: 180 }, 90, 'actors-normal.webp'); await sheet(mask, NT, { r: 0, g: 0, b: 0 }, 80, 'actors-mask.webp');
 fs.writeFileSync(O + 'actors.json', JSON.stringify({ skins: { man: SKM, other: SK }, who: man }));

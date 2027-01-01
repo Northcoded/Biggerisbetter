@@ -9,7 +9,7 @@ export function beach(rng) {
     { x: -37, z: -20, w: 5, d: 4, rows: 9, color: 0xff9e80 }, { x: -20, z: -21, w: 7, d: 5, rows: 15, color: 0xffd180 },
     { x: 20, z: -21, w: 5, d: 4, rows: 9, color: 0x80d8d0 }, { x: 36, z: -20, w: 6, d: 5, rows: 13, color: 0xf48fb1 } ];
   huts.forEach((h, i) => { taken.push([h.x, h.z, 5]); for (let k = 0; k < 7; k++) put('shard', h.x, h.z, 0, { hidden: true, hutIndex: i }); });
-  taken.push([0, 11, 2.2], [0, -28, 8]);
+  taken.push([0, 11, 2.2], [0, -28, 8], [0, 6, 4.2], [0, 1.5, 2.6]); // the stretch in front of the title screen stays clear
 
   // ---- Inside the huts, minding their own business
   put('bed', -37, -20, 0, { hutIndex: 0 }); who(-37, -20.2, Math.PI, { st: 'lie', up: 0.55, hut: 0, label: 'Man having a lie-in' }); put('fridge', -35.6, -20.6, 0, { hutIndex: 0 });

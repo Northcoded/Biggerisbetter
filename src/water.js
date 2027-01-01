@@ -5,10 +5,10 @@ const PHONE = !!globalThis.matchMedia?.('(pointer: coarse)')?.matches;
 const M = PHONE ? 4 : 2, W = 1024 / M, R = 512 / M, C = 0.1 * M, S = PHONE ? 8 : 16, O1 = PHONE ? 1 : 0, O2 = PHONE ? 2 : 1, TW = W / S, TR = R / S, G = 38, DRY = 0.004;
 export const WATER = { W, R, C };
 
-export function createFlow({ H, NX, x0, z0, bed, seaZ, touch = () => {} }) { // the sums, without the picture
+export function createFlow({ H, NX, x0, z0, bed, seaZ, frozen = false, touch = () => {} }) { // the sums, without the picture
   const B = new Float32Array(W * R), D = new Float32Array(W * R), U = new Float32Array(W * R), V = new Float32Array(W * R), K = new Float32Array(W * R).fill(1), damp = new Float32Array(W * R), foam = new Float32Array(W * R);
-  const wet = new Uint8Array(TW * TR), act = new Uint8Array(TW * TR), shore = new Float32Array(W), waves = []; let list = [], clock = 0, level = 0, round = 0;
-  const bedAt = Float32Array.from({ length: R }, (_, j) => bed(z0 + (j + 0.5) * C)), tilt = Float32Array.from({ length: R }, (_, j) => Math.max(0, seaZ - (z0 + (j + 0.5) * C)) * 0.0035), seaRow = Math.floor((seaZ - 1.5 - z0) / C);
+  const wet = new Uint8Array(TW * TR), act = new Uint8Array(TW * TR), shore = new Float32Array(W), waves = []; let list = [], clock = 0, level = 0, round = 0, slip = 0, slipD = 0;
+  const bedAt = Float32Array.from({ length: R }, (_, j) => bed(z0 + (j + 0.5) * C)), tilt = Float32Array.from({ length: R }, (_, j) => Math.max(0, seaZ - (z0 + (j + 0.5) * C)) * (frozen ? 0.011 : 0.0035)), seaRow = Math.floor((seaZ - 1.5 - z0) / C);
   const each = f => { for (const t of list) { const i0 = (t % TW) * S, j0 = Math.floor(t / TW) * S; for (let j = j0; j < j0 + S; j++) for (let i = i0; i < i0 + S; i++) f(j * W + i, i, j); } };
   // One step of the flow: accelerate downhill, never pour out more than is there, then move it.
   function move(h) {
@@ -28,18 +28,18 @@ export function createFlow({ H, NX, x0, z0, bed, seaZ, touch = () => {} }) { // 
     level = 0.022 + 0.012 * Math.sin(clock * 0.75) + extra;
     for (let i = 0; i < W; i++) { const x = x0 + (i + 0.5) * C; shore[i] = seaZ + Math.sin(x * 0.3) * 0.5 + Math.sin(x * 0.11 + 1) * 0.8 + Math.sin(clock * 0.75) * 0.9 + 0.35; }
     // Which tiles matter
-    act.fill(0); for (let b = 0; b < TR; b++) for (let a = 0; a < TW; a++) if (wet[b * TW + a] || (b + 1) * S > seaRow) for (let q = Math.max(0, b - 1); q <= Math.min(TR - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(TW - 1, a + 1); p++) act[q * TW + p] = 1;
+    if (slip > 0) slip -= dt; act.fill(0); for (let b = 0; b < TR; b++) for (let a = 0; a < TW; a++) if (wet[b * TW + a] || (!frozen && (b + 1) * S > seaRow) || (slip > 0 && b < 2)) for (let q = Math.max(0, b - 1); q <= Math.min(TR - 1, b + 1); q++) for (let p = Math.max(0, a - 1); p <= Math.min(TW - 1, a + 1); p++) act[q * TW + p] = 1;
     list = []; for (let t = 0; t < act.length; t++) if (act[t]) list.push(t);
-    each((k, i, j) => { const a = (j * M + O1) * NX + i * M + O1; B[k] = (H[a] + H[a + O2] + H[a + NX * O2] + H[a + NX * O2 + O2]) * 0.25 + bedAt[j] + tilt[j]; if (z0 + (j + 0.5) * C > shore[i]) { const want = Math.max(0, level - B[k]); D[k] = want; if (shove && j > 0) V[k - W] = Math.min(V[k - W], -want * shove * (0.75 + 0.25 * Math.sin(i * 0.09 + clock))); } });
+    each((k, i, j) => { const a = (j * M + O1) * NX + i * M + O1; B[k] = (H[a] + H[a + O2] + H[a + NX * O2] + H[a + NX * O2 + O2]) * 0.25 + bedAt[j] + tilt[j]; if (slip > 0 && j > 3 && j < 8) { D[k] = Math.max(D[k], slipD * (0.55 + 0.45 * Math.sin(i * 0.11 + clock * 2) * Math.sin(i * 0.037))); V[k] = Math.max(V[k], D[k] * 7); } if (frozen) return; if (z0 + (j + 0.5) * C > shore[i]) { const want = Math.max(0, level - B[k]); D[k] = want; if (shove && j > 0) V[k - W] = Math.min(V[k - W], -want * shove * (0.75 + 0.25 * Math.sin(i * 0.09 + clock))); } });
     const n = Math.max(1, Math.ceil(dt / (C * 0.13))), h = dt / n; for (let it = 0; it < n; it++) move(h);
     // Soak away, foam up, dampen the sand
     wet.fill(0); each((k, i, j) => {
-      let d = D[k]; const deep = -0.05 - (B[k] - tilt[j]); if (d < deep) d = D[k] = d + (deep - d) * Math.min(1, dt * 1.1); // dig on a beach and the hole fills itself
-      else if (d > 0) { d = D[k] = Math.max(0, d - dt * (deep > 0 ? 0.004 : 0.03)); if (!(d < 9)) d = D[k] = 0; }
+      let d = D[k]; const deep = frozen ? -9 : -0.05 - (B[k] - tilt[j]); if (d < deep) d = D[k] = d + (deep - d) * Math.min(1, dt * 1.1); // dig on a beach and the hole fills itself
+      else if (d > 0) { d = D[k] = Math.max(0, d - dt * (frozen ? (j > seaRow ? 0.3 : 0.045) : deep > 0 ? 0.004 : 0.03)); if (!(d < 9)) d = D[k] = 0; }
       const on = d > DRY; if (on) wet[((j / S) | 0) * TW + ((i / S) | 0)] = 1; const sp = on ? Math.min(5, Math.sqrt(U[k] * U[k] + V[k] * V[k]) / Math.max(0.03, d)) : 0;
       foam[k] += ((on ? Math.min(1, Math.max(0, sp - 3) * 0.08 + (damp[k] < 0.75 ? 0.9 : 0) + (d < 0.04 && sp > 0.8 ? 0.3 : 0)) : 0) - foam[k]) * Math.min(1, dt * (damp[k] < 0.75 ? 14 : 1.5)); if (on) damp[k] += (1 - damp[k]) * Math.min(1, dt * 6); });
     for (let q = 0; q < R / 16; q++) { round = (round + 1) % R; for (let k = round * W, e = k + W; k < e; k++) if (damp[k] > 0.004 && D[k] <= DRY) damp[k] *= Math.max(0, 1 - dt * 16 * 0.05); }
-    scour(dt);
+    if (!frozen) scour(dt);
   }
   // Fast water takes sand with it: banks soften, ruts silt up, footprints vanish.
   let at = 0; function scour(dt) {
@@ -49,7 +49,7 @@ export function createFlow({ H, NX, x0, z0, bed, seaZ, touch = () => {} }) { // 
   }
   const cell = (x, z) => { const i = Math.floor((x - x0) / C), j = Math.floor((z - z0) / C); return i < 1 || j < 1 || i >= W || j >= R ? -1 : j * W + i; };
   const flow = { x: 0, z: 0 };
-  return { B, D, U, V, damp, foam, tilt, step, surge, dig(x, z) { const k = cell(x, z); if (k >= 0) wet[((k / W / S) | 0) * TW + (((k % W) / S) | 0)] = 1; }, each, get list() { return list; }, get level() { return level; }, get surging() { return waves.some(w => w.h > 0.3); },
+  return { B, D, U, V, damp, foam, tilt, step, surge, slide(depth, secs) { slip = secs; slipD = depth; }, dig(x, z) { const k = cell(x, z); if (k >= 0) wet[((k / W / S) | 0) * TW + (((k % W) / S) | 0)] = 1; }, each, get list() { return list; }, get level() { return level; }, get surging() { return slip > 0 || waves.some(w => w.h > 0.3); },
     at(x, z) { const k = cell(x, z); return k < 0 ? 0 : D[k]; },
     flow(x, z) { const k = cell(x, z); if (k < 0 || D[k] < 0.015) { flow.x = flow.z = 0; return flow; } const d = Math.max(0.05, D[k]); flow.x = (U[k] + U[k - 1]) * 0.5 / d; flow.z = (V[k] + V[k - W]) * 0.5 / d; return flow; },
     push(x, z, r, vx, vz) { const i0 = Math.max(1, Math.floor((x - r - x0) / C)), i1 = Math.min(W - 2, Math.ceil((x + r - x0) / C)), j0 = Math.max(1, Math.floor((z - r - z0) / C)), j1 = Math.min(R - 2, Math.ceil((z + r - z0) / C)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i, d = D[k]; if (d < 0.01 || Math.hypot(x0 + (i + 0.5) * C - x, z0 + (j + 0.5) * C - z) > r) continue; U[k] += (d * vx - U[k]) * 0.35; V[k] += (d * vz - V[k]) * 0.35; } },
@@ -76,7 +76,8 @@ export function createWater({ scene, time, tex, NZ, cell, ...ground }) {
         vec3 Nn=normalize(vec3((a0-ax)*rough-sl.x,1.,(a0-az)*rough-sl.y)); float F=.03+.97*pow(1.-max(dot(Nn,V),0.),5.); float sp=pow(max(dot(reflect(-normalize(vec3(-.55,.62,.38)),normalize(vec3((a0-ax)*rough,1.,(a0-az)*rough))),V),0.),140.)*.6;
         vec3 c=mix(vec3(.58,.76,.71),vec3(.22,.53,.57),smoothstep(.03,.5,d)); float ca=n(w.xz*5.+t*.7)*n(w.xz*5.7-t*.6); c+=vec3(.35,.5,.38)*smoothstep(.34,.62,ca)*smoothstep(.4,.05,d)*.2; c+=vec3(.62,.78,.95)*F*.9+vec3(1.,.88,.65)*sp*2.6;
         float lace=n(w.xz*1.7+s1*.6)*.75+n(w.xz*3.6+s2*.8)*.25, edge=smoothstep(.05,.03,d)*smoothstep(.008,.024,d)*smoothstep(.02,.12,A.a), foam=max(smoothstep(.8-A.a*.7,.92-A.a*.5,lace)*smoothstep(.15,.45,A.a),edge*smoothstep(.36,.6,lace)*.9); c=mix(c,vec3(.95,.97,.96),foam*.8);
-        gl_FragColor=vec4(c,clamp((smoothstep(.0,.03,d)*.42+d*1.5)*smoothstep(${(z0 + R * C - 0.1).toFixed(1)},${(z0 + R * C - 1.6).toFixed(1)},w.z)+foam*.6,0.,.94));
+        ${ground.frozen ? 'float lump=n(w.xz*1.3-t*.9)*.55+n(w.xz*3.1-t*1.6)*.45; c=mix(vec3(.66,.79,.97),vec3(.97,.985,1.),smoothstep(.25,.65,lump)+.25*Nn.z); if(d<.02+lump*.05) discard; gl_FragColor=vec4(c,1.);' : ''}
+        ${ground.frozen ? '' : `gl_FragColor=vec4(c,clamp((smoothstep(.0,.03,d)*.42+d*1.5)*smoothstep(${(z0 + R * C - 0.1).toFixed(1)},${(z0 + R * C - 1.6).toFixed(1)},w.z)+foam*.6,0.,.94));`}
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
  }` }));

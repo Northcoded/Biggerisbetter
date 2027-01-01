@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptSimplifier as S, MeshoptDecoder } from 'meshoptimizer'; import sharp from 'sharp'; import fs from 'fs';
 await S.ready; await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), TRIPO = '/home/claude/tripo/';
@@ -32,5 +33,5 @@ for (const [name, budget] of Object.entries(B)) {
   man[name] = { layer: layer++, n, i: I.length, min: mn.map(v => +v.toFixed(4)), max: mx.map(v => +v.toFixed(4)), p: push(p16), nr: push(n8), uv: push(u16), ix: push(Uint16Array.from(I)) };
   console.log(name, 'tris', total | 0, '->', I.length / 3, 'mats', mats.length, 'size', mx.map((v, i) => (v - mn[i]).toFixed(2)).join('x'));
 }
-const O = '/home/claude/biggerisbetter/src/models/'; fs.mkdirSync(O, { recursive: true }); fs.writeFileSync(O + 'pack.bin', Buffer.concat(bins)); fs.writeFileSync(O + 'pack.json', JSON.stringify(man));
+const O = '/home/claude/biggerisbetter/src/models/'; fs.mkdirSync(O, { recursive: true }); fs.writeFileSync(O + 'pack.bin.gz', gzipSync(Buffer.concat(bins), { level: 9 })); fs.writeFileSync(O + 'pack.json', JSON.stringify(man));
 const rows = Math.ceil(layer / 8); await sharp({ create: { width: T * 8, height: T * rows, channels: 4, background: { r: 128, g: 128, b: 128, alpha: 1 } } }).composite(col).webp({ quality: 78, alphaQuality: 80 }).toFile(O + 'color.webp'); await sharp({ create: { width: NT * 8, height: NT * rows, channels: 3, background: { r: 128, g: 128, b: 180 } } }).composite(nrm).webp({ quality: 84 }).toFile(O + 'normal.webp');

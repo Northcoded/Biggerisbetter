@@ -1,5 +1,6 @@
 // Buildings and other hero props from Tripo: one sharp 1024 texture each, soft crease shading baked into the vertex colours.
 // node big.mjs  (reads ../tripo/<file>.glb)
+import { gzipSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptSimplifier as S, MeshoptDecoder } from 'meshoptimizer'; import sharp from 'sharp'; import fs from 'fs';
 await S.ready; await MeshoptDecoder.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 // name: [triangles, quarter turns so it faces +z, extra]
@@ -28,4 +29,4 @@ for (const [name, { tris, yaw = -90, floor = 0 }] of Object.entries(B)) {
   console.log(name, p.getIndices().getCount() / 3, '->', id.length / 3, 'err', err.toFixed(4), 'size', mx.map((v, i) => (v - mn[i]).toFixed(2)).join('x'));
 }
 const O = '/home/claude/biggerisbetter/src/models/', rows = Math.ceil(layer / COLS), sheet = (l, z, bg, q, f) => sharp({ create: { width: z * COLS, height: z * rows, channels: 3, background: bg } }).composite(l).webp({ quality: q }).toFile(O + f);
-fs.writeFileSync(O + 'big.bin', Buffer.concat(bins)); fs.writeFileSync(O + 'big.json', JSON.stringify(man)); await sheet(col, T, { r: 128, g: 128, b: 128 }, 86, 'big-color.webp'); await sheet(nrm, NT, { r: 128, g: 128, b: 180 }, 88, 'big-normal.webp'); console.log('layers', layer, 'bin', off);
+fs.writeFileSync(O + 'big.bin.gz', gzipSync(Buffer.concat(bins), { level: 9 })); fs.writeFileSync(O + 'big.json', JSON.stringify(man)); await sheet(col, T, { r: 128, g: 128, b: 128 }, 86, 'big-color.webp'); await sheet(nrm, NT, { r: 128, g: 128, b: 180 }, 88, 'big-normal.webp'); console.log('layers', layer, 'bin', off);
