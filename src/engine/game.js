@@ -17,6 +17,7 @@ import { createShow, CHAOS } from './show.js';
 import { createPowers, mouthful, POWERS } from './powers.js';
 import { FEVER_TIME, feverAt, digest, chainWindow, chainWorth, nearlyBig } from './rewards.js';
 import { createVinyl, vinyl } from '../vinyl.js';
+import { createSnowball, roll } from '../snowball.js';
 import * as sfx from '../audio.js';
 
 export function createGame(level) {
@@ -34,7 +35,7 @@ const world = level.createWorld(scene, L, renderer), sand = world.ground, bricks
 
 // ---------- Ball
 const SEG = 36;
-const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), createVinyl());
+const ballMesh = new THREE.Mesh(build([part(new THREE.SphereGeometry(1, SEG * 2, 48), 0xffffff)], false), L.frozen ? createSnowball() : createVinyl());
 { const g = ballMesh.geometry, p = g.attributes.position, c = g.attributes.color, k = new THREE.Color();
   for (let i = 0; i < p.count; i += 3) { const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
     k.set(0xffffff); for (let j = 0; j < 3; j++) k.toArray(c.array, (i + j) * 3); }
@@ -83,7 +84,7 @@ for (const type in PROPS) {
     if (p.hangs) { e.towels = []; for (let k = 0; k < p.hangs; k++) e.towels.push({ k, x: p.x - 1.8 + k * 1.2, z: p.z }); }
   });
 }
-const crowd = createPeople(L.people, rng, scene, L.props.filter(p => p.type === 'dog').length); ents.push(...crowd.people);
+const crowd = createPeople(L.people, rng, scene, L.props.filter(p => p.type === 'dog').length, L.frozen); ents.push(...crowd.people);
 for (const p of L.props) if (p.type === 'dog') { const T = PROPS.dog, s = 0.92 + rng() * 0.2; ents.push({ T, mesh: null, actor: 'dog', look: 0, dog: true, x: p.x, z: p.z, ox: p.x, oz: p.z, y: 0.31 * s, h: 0.62 * s, hy: 0.31 * s, half: [0.15, 0.31, 0.33], long: 0.36 * s, thin: 0.14, s, wx: s, wy: s, yaw: p.yaw, q: new THREE.Quaternion(), st: 'idle', wob: 0, wt: 0, vx: 0, vy: 0, vz: 0, tum: 0, label: T.label, need: sooner(T.need), gain: boost(T.need, T.gain), foot: T.foot, dirty: true, phase: rng() * 9, heat: 0, burn: 0, char: 0, fit: 1, run: 0, tint: new THREE.Color() }); }
 for (const e of ents) if (e.T && !e.person && e.st !== 'hidden' && e.st !== 'roof' && !e.isGate) { e.T.count = (e.T.count || 0) + 1; e.T.eats = e.need; }
 const benchmarkMode = new URLSearchParams(location.search).has('benchmark');
@@ -176,11 +177,11 @@ const powers = createPowers({ scene, L, free: (x, z) => !bricks.huts.some(H => M
 });
 // ---------- Surprises
 const swirlList = [];
-const show = createShow({ scene, world, sand, L, ball, camera, blast, knock, release, sfx, shake: v => { shake = Math.max(shake, v); }, ducks: ents.filter(e => e.type === 'ducky'),
+const show = createShow({ acts: level.show, scene, world, sand, L, ball, camera, blast, knock, release, sfx, shake: v => { shake = Math.max(shake, v); }, ducks: ents.filter(e => e.type === 'ducky'),
   alarm() { let n = 0; for (const e of grid.query(ball.x, ball.z, 14 + ball.r * 6, swirlList)) if (e.person && /idle|lie/.test(e.st) && n < 2) { n++; say(e, pick(TIDE), 2.2); } },
   swirl(x, z, R, power, top, dt) { for (const e of grid.query(x, z, R, swirlList)) { if (!e.b || e.isGate || e.st === 'stuck') continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / (R + 0.5)); if (k <= 0) continue; if (e.mode2 !== 'free') { const root = ROOTS[e.type]; if (root === Infinity || (root && root > power * k * 0.6)) { e.wob = 1; e.wt = 0; e.dirty = true; continue; } if (k > 0.25) knock(e, -dz / d * 3, 3, dx / d * 3, 2); continue; } const f = 1 / Math.max(1, Math.sqrt(e.m)), a = power * dt * f * (0.5 + k); bodies.shove(e, (-dz / d * 1.5 - dx / d * 0.9) * a, (e.y < top ? 2.1 : 0.4) * a, (dx / d * 1.5 - dz / d * 0.9) * a, 0.6); } },
   onChaos(on) { document.body.classList.toggle('chaos', on); banner(on ? 'Chaos!' : 'Phew'); if (!on) { sfx.fanfare(); for (let i = 0; i < 4; i++) world.burst(ball.x + (i - 1.5) * (2 + ball.r), 3 + ball.r * 2, ball.z - 2, 0.05 + ball.r * 0.02, 5 + ball.r * 2, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5][i]); } } });
-const TIDE = ['Is it meant to do that?', 'Every single year.', 'My sandwiches!', 'I left my phone down there.', 'It’s only a paddle.', 'Save the crisps!'], AFLOAT = ['Mmm. Lovely.', 'Zzz', 'Five more minutes.', 'Best holiday yet.'];
+const TIDE = level.lines?.tide || ['Is it meant to do that?', 'Every single year.', 'My sandwiches!', 'I left my phone down there.', 'It’s only a paddle.', 'Save the crisps!'], AFLOAT = level.lines?.afloat || ['Mmm. Lovely.', 'Zzz', 'Five more minutes.', 'Best holiday yet.'];
 // ---------- What the water does to everyone it reaches
 let tideT = 0; const tideOut = [];
 function tide(dt) {
@@ -264,7 +265,7 @@ function knock(e, vx, vy, vz, spin = 2, set = false) {
   if (!was && ROOTS[e.type]) { sand.dent(e.x, e.z, 0.35 + e.foot * 0.3, 0.12); world.puff(e.x, 0.1, e.z, 10, 0.08 + e.long * 0.03, 2.5, [0xf6d79c, 0xe3c7a0]); sfx.crunch(0.5); }
   }
 function blast(x, z, R, power, up = 0.7) {
-  for (const e of grid.query(x, z, R, blastList)) { if (!e.b || e.isGate) continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / R) * power, root = ROOTS[e.type]; if (k < 0.4 || (root && e.mode2 === 'rooted' && k * 0.9 < root)) { if (k > 0.2) { e.wob = 1; e.wt = 0; e.dirty = true; } continue; } const f = 1 / Math.max(1, Math.sqrt(e.m * 0.8)); knock(e, dx / d * k * f, k * up * f * (0.8 + Math.random() * 0.5), dz / d * k * f, 2 + k * 0.4); }
+  for (const e of grid.query(x, z, R, blastList)) { if (!e.b || e.isGate || e.y - e.hy > 2.5) continue; /* already flying */ const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.1, k = Math.max(0, 1 - d / R) * power, root = ROOTS[e.type]; if (k < 0.4 || (root && e.mode2 === 'rooted' && k * 0.9 < root)) { if (k > 0.2) { e.wob = 1; e.wt = 0; e.dirty = true; } continue; } const f = 1 / Math.max(1, Math.sqrt(e.m * 0.8)); knock(e, dx / d * k * f, k * up * f * (0.8 + Math.random() * 0.5), dz / d * k * f, 2 + k * 0.4); }
 }
 function crumbleCastle(e) { sfx.crunch(0.8); world.cloud(e.x, 0.4, e.z, 10, 0.4, 2.4, [0xf0d8b0, 0xe3c7a0, 0xf6e3bd], 0.6); world.puff(e.x, 0.4, e.z, 26, 0.09, 3.2, [0xf0d8b0, 0xe3c7a0]); sand.heap(e.x, e.z, 0.75 * e.s, 0.34 * e.s); bodies.remove(e); grid.remove(e); e.st = 'hidden'; e.dirty = true; }
 // Something touched something, hard enough to matter. j = the shove between them (mass x speed).
@@ -349,8 +350,10 @@ function moveBall(dt) {
   const from = { x: ball.x, y: ball.y, z: ball.z };
   const i = input.read(), r = ball.r, fx = powers.fx, top = (5.4 + r * 3.1) * (1 + ball.rush * 0.15) * fx.speed * (fever ? 1.1 : 1), playing = state === 'play' && !rules.active, ix = playing ? i.x : 0, iz = playing ? i.z : 0;
   ball.ix=ix; ball.iz=iz;
-  const wet = rules.isWet(ball) ? 0.55 : 1, response = driveResponse(ball), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * fx.speed * (ball.air ? ball.meteor ? 0.7 : 0.3 : 1));
+  const ice = L.ice && !ball.air && ball.z > L.wall ? Math.min(1, Math.max(0, L.ice(ball.x, ball.z) * 6)) : 0, wet = rules.isWet(ball) ? 0.55 : 1 + ice * 0.3, response = driveResponse(ball) * (1 - ice * 0.74), k = 1 - Math.exp(-dt * (ix || iz ? 3 : 1.6) * response * fx.speed * (ball.air ? ball.meteor ? 0.7 : 0.3 : 1));
   if (!ball.air) { const offset = loadOffset(ball, v1); const rate = Math.min(1, Math.hypot(ball.vx, ball.vz)); ball.vx += offset.x * dt * 1.6 * rate; ball.vz += offset.z * dt * 1.6 * rate; }
+  ball.ice = ice; if (ice > 0.5 && !ball.onIce) { sfx.whoosh(); if (Math.random() < 0.5) sfx.boing(1.6); } ball.onIce = ice > 0.5;
+  if (L.frozen && playing && !ball.air && !ice && ball.r < 3) { const v = Math.hypot(ball.vx, ball.vz), fresh = sand.height(ball.x + ball.vx * 0.1, ball.z + ball.vz * 0.1) > -0.05 ? 1 : 0.25; ball.grown *= 1 + dt * Math.min(1, v / 5) * fresh * 0.016; } // a snowball gathers snow
   if (rules.isWet(ball) && !ball.wasWet) { sfx.splash(Math.min(1, 0.4 + r * 0.3)); world.puff(ball.x, 0.1, ball.z, 24, 0.07 + r * 0.06, 3 + r * 2, [0xffffff, 0xbdf3ee]); } ball.wasWet = rules.isWet(ball);
   ball.vx += (ix * top * wet - ball.vx) * k; ball.vz += (iz * top * wet - ball.vz) * k;
   if ((i.hop || hopNext) && playing && !ball.air) { hopNext = false; ball.vy = Math.sqrt(2 * 16 * (0.5 + r * 0.75)) * (0.8 + 0.2 * response); ball.air = true; ball.squash = -0.16; sfx.pop(r * 2); }
@@ -440,7 +443,7 @@ function getUp(e) {
 }
 // ---------- Objects each frame
 // ---------- Going up: see gags.js
-const gags = createGags({ scene, ball, ents, grid, bodies, sand, L, world, sfx, say, take, knock, release, attach, live: () => state === 'play' && !rules.active && !powers.fx.pull && !benchmarkMode });
+const gags = createGags({ scene, ball, ents, grid, bodies, sand, L, world, sfx, say, take, knock, release, attach, treat: level.lines?.treat, live: () => state === 'play' && !rules.active && !powers.fx.pull && !benchmarkMode });
 
 // ---------- Everybody notices
 let shook = 0;
@@ -510,8 +513,8 @@ function moveEnts(dt) {
       const scary = !(e.treat > 0) && (r > 0.5 && d < r * 3 + 3) || (ballHot && d < r * 3 + 6);
       if (e.st === 'buried') e.scared = scary;
       else if (scary && e.st !== 'flee') { e.wasSea = e.st === 'swim'; e.st = 'flee'; if (!e.b && !e.wasSea) bodies.add(e, 'led'); e.y = e.wasSea ? e.home + 0.25 : e.hy; e.wob = 1; e.wt = 0; e.dirty = true; if (Math.random() < 0.6) sfx.voice(e.pitch * 1.2, 0.8, false); }
-      if (e.st === 'flee') { if (d > r * 3 + 9 && !(e.soak > 0)) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = (e.soak > 0 && d > r * 2 + 2 ? Math.PI : Math.atan2(dx, dz)) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
-    } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { if (e.T.mover === 'gull' && !e.burn) { takeOff(e, dx, dz); continue; } const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' ? a : a + 1.57; if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
+      if (e.st === 'flee') { if (d > r * 3 + 9 && !(e.soak > 0)) { e.st = e.wasSea ? 'swim' : 'idle'; e.pose = null; if (e.wasSea) e.y = e.home; } else { const sp = (2.2 + r * 0.6) * (e.wasSea ? 0.6 : 1), w = Math.sin(clock * 3 + e.phase) * 0.7, a = (e.soak > 0 && d > r * 2 + 2 ? L.frozen ? 0 : Math.PI : Math.atan2(dx, dz)) + w; e.yaw = a; e.x += Math.sin(a) * sp * dt; e.z += Math.cos(a) * sp * dt; if (!e.wasSea && (e.step = (e.step || 0) + sp * dt) > 0.62) { e.step = 0; e.lr = -(e.lr || 1); sand.dent(e.x + Math.cos(a) * 0.13 * e.lr, e.z - Math.sin(a) * 0.13 * e.lr, 0.13, 0.045); } } }
+    } else if (e.T?.mover && r > 0.36 && d < r * 3 + 1.2 && e.st === 'idle') { if (e.T.mover === 'gull' && !e.burn) { takeOff(e, dx, dz); continue; } const a = Math.atan2(dx, dz) + Math.sin(clock * 5 + e.phase) * (e.T.mover === 'gull' ? 0.5 : 1); e.yaw = e.T.mover === 'gull' || e.T.waddles ? a : a + 1.57; if (e.T.waddles) { e.wob = 0.5; e.wt = clock + e.phase; } if (e.T.mover === 'gull') { e.y = e.hy + Math.abs(Math.sin(clock * 11 + e.phase)) * 0.16; e.wob = 0.35; e.wt = clock; } e.x += Math.sin(a) * 1.5 * dt; e.z += Math.cos(a) * 1.5 * dt; e.dirty = true; }
     if (e.dog && e.st === 'idle') dogLife(e, dt, d, dx, dz);
     e.x = THREE.MathUtils.clamp(e.x, -limit, limit);
     const lo = e.wasSea || e.st === 'swim' || e.sea ? L.sea + 2.5 : L.wall + 1, hi = lo > 0 ? L.near - 1 : L.sea + 0.5; if (!e.forTower && (e.z < lo || e.z > hi)) e.z = THREE.MathUtils.clamp(e.z, lo, hi);
@@ -532,19 +535,19 @@ function ballContacts(dt) {
     if (e.eternal && d < r + e.foot + 0.3 && r < e.need) { /* too hot to touch */ }
     // Close enough and small enough: it gets sucked in.
     const edible = (e.isGate ? r : big) >= e.need, body = e.b && e.mode2 === 'free';
-    if (edible && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && e.mode2 !== 'rooted' && e.hut === undefined && /idle|flee|fall|tumble/.test(e.st) && d < (!magnet && e.long > r * 0.45 ? r * 1.12 : attraction) + e.foot && (magnet || !ball.air)) {
+    if (edible && !e.T?.flat && !rules.isGate(e) && !e.mode && !e.rally && e.mode2 !== 'rooted' && e.hut === undefined && /idle|flee|fall|tumble/.test(e.st) && d < (!magnet && e.long > r * 0.45 ? r * 1.12 : attraction) + e.foot && (magnet || !ball.air) && (magnet || e.y - e.hy < ball.y + r * 2 + 0.5)) {
       const pace = (2.5 + r * 3.2 + assist * 3.5) * (magnet ? 1.5 : 1); if (magnet && body && d > r * 1.6 && e.y - e.hy < r * 0.5) bodies.shove(e, 0, dt * 17, 0, 0.05); if (body) { const k = Math.min(1, dt * 9), v = e.b.linvel(); e.b.setLinvel({ x: v.x + (-dx / d * pace + ball.vx * 0.5 - v.x) * k, y: v.y, z: v.z + (-dz / d * pace + ball.vz * 0.5 - v.z) * k }, true); }
       else { const pull = Math.min(d, pace * dt); e.x -= dx / d * pull; e.z -= dz / d * pull; if (!e.person) e.wob = Math.max(e.wob, 0.6); e.dirty = true; grid.update(e); dx = e.x - ball.x; dz = e.z - ball.z; d = Math.hypot(dx, dz) || 0.001; }
     }
     const top = Math.min(r, e.y + e.hy), touch = Math.sqrt(Math.max(0, r * r - (r - top) ** 2)), reach = Math.max(touch, r * 0.86), gap = ball.y - r;
     if (!edible && e.person && !e.b && e.pose === 'sit' && e.hut === undefined && e.st === 'idle' && d < touch + 0.3) { const sp = Math.hypot(ball.vx, ball.vz); if (sp > 1.2) knock(e, ball.vx * 0.8, 1.8 + sp * 0.3, ball.vz * 0.8, 3); }
-    if (edible && d < reach + e.foot * 0.8 && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r) {
+    if (edible && d < reach + e.foot * 0.8 && gap < e.y + e.hy + Math.max(0, e.gy || 0) + (ball.air ? 0 : r * 0.3) && e.y - e.hy < ball.y + r * 1.45 + 0.3) { // the last bit: landing on top of whatever is already stuck there counts as landing on you
       if (rules.isGate(e)) { bodies.remove(e); grid.remove(e); rules.start(); } else take(e);
     }
   }
 }
 let bounce = 0;
-const frustum = new THREE.Frustum(), ballV = new THREE.Sphere();
+const fwd = new THREE.Vector3(), frustum = new THREE.Frustum(), ballV = new THREE.Sphere();
 // On screen, or close enough to throw a shadow onto it, and big enough to notice.
 function inView(e) {
   if (e.st === 'hidden') return false; const pad = e.long + 3.5; ballV.center.set(e.x, e.y, e.z); ballV.radius = pad;
@@ -571,14 +574,17 @@ function writeEnts(dt) {
   for (const e of near) { e.near = Math.min(1, e.near + dt * 2.5); e.col.copy(e.tint).addScalar(2); e.dirty = true; if (Math.random() < dt * 0.9) world.spray(e.x + (Math.random() - 0.5) * e.foot, e.y + e.hy, e.z + (Math.random() - 0.5) * e.foot, 0, 2 + Math.random(), 0, 0.02 + e.long * 0.02, 0xffe14a); }
   crowd.begin(); frustum.setFromProjectionMatrix(m1.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = ball.r * (1 + ball.pulse), cy = ball.y + ball.lift;
+  // Anything big that wanders between the lens and the action ducks out of sight, and pops back up once it is out of the way.
+  camera.getWorldDirection(fwd); const cam = camera.position, reach = (fwd.x * (ball.x - cam.x) + fwd.y * (ball.y - cam.y) + fwd.z * (ball.z - cam.z)) * 0.56, film = rules.active;
   for (const e of ents) {
     if (e.st === 'hidden' && !e.dirty) continue;
+    if (e.st !== 'stuck' && e.long > 0.16) { const dx = e.x - cam.x, dy = e.y - cam.y, dz = e.z - cam.z, near2 = dx * dx + dy * dy + dz * dz < (reach + e.long) ** 2; if (near2 || e.shy) { const deep = fwd.x * dx + fwd.y * dy + fwd.z * dz, want = !film && near2 && deep < reach + e.long * 0.5 && e.long > reach * 0.05 && !/towed|cling/.test(e.st) ? 1 : 0, was = e.shy || 0; e.shy = Math.abs(want - was) < 0.02 ? want : was + (want - was) * Math.min(1, dt * 11); if (e.shy !== was) e.dirty = true; } } else if (e.shy) { e.shy = 0; e.dirty = true; }
     if (e.st !== 'stuck') {
       if (!e.person && !e.dog && !e.dirty) continue;
        e.dirty = false;
     }
-    if (e.person || e.dog) { if (inView(e)) { const dx = e.x - camera.position.x, dy = e.y - camera.position.y, dz = e.z - camera.position.z; crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); } continue; }
-    if (!e.mesh) continue; const k = (e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1)) * (e.near ? 1 + 0.035 * e.near * Math.sin(clock * 11 + e.phase * 7) : 1);
+    if (e.person || e.dog) { if (!(e.shy > 0.98) && inView(e)) { const dx = e.x - camera.position.x, dy = e.y - camera.position.y, dz = e.z - camera.position.z; crowd.write(e, clock, e.hy * (e.st === 'stuck' ? e.fit : 1) / (Math.hypot(dx, dy, dz) * Math.tan(camera.fov * Math.PI / 360))); } continue; }
+    if (!e.mesh) continue; const k = (e.st === 'hidden' || e.cloth ? 0 : e.s * (e.st === 'stuck' ? e.fit : 1 - (e.shy || 0))) * (e.near ? 1 + 0.035 * e.near * Math.sin(clock * 11 + e.phase * 7) : 1);
     m1.compose(v2.set(e.x, e.y + (e.st === 'stuck' ? 0 : e.gy), e.z), e.q, v1.setScalar(k)); m1.toArray(e.M); e.renderVersion=(e.renderVersion||0)+1; e.gone = k === 0;
   }
   crowd.flush(); cloth.draw();
@@ -612,7 +618,7 @@ function placeCam(dt) {
   const side = rules.inTown ? 52 : L.half - 5 - D * 0.16; // clear of the rocks at either end
   camAt.set(THREE.MathUtils.clamp(look.x, -side, side), look.y + D * (menu ? 0.28 : 0.44 + Math.min(0.1, zoom * 0.035)), look.z + D * 1.0); camera.position.copy(camAt).lerp(v1.set(...rules.cinematicCamera(tall)), cine); // swing round to the side to watch the tower go
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * (0.3 + zoom * 0.35); camera.position.x += Math.sin(clock * 61) * s; camera.position.y += Math.sin(clock * 73) * s; }
-  if (menu) camera.lookAt(v1.copy(look).setY(look.y + (tall > 1 ? 0.95 : 0.35))); else camera.lookAt(look); // on the title, tip up: sky behind the logo, crowd below it, ball below them
+  if (menu) camera.lookAt(v1.copy(look).setY(look.y + (tall > 1 ? 0.34 : 0.3))); else camera.lookAt(look); // on the title, tip up: sky behind the logo, crowd below it, ball below them
 }
 function hud(dt) {
   const cm = ball.r * (1 + Math.max(0, ball.pulse) * 0.5) * 200, c = $('combo'); c.style.opacity = combo > 9 ? Math.min(1, comboT * 2) : 0; if (combo > 9 && c.n !== combo + (fever ? 1e4 : 0)) { c.n = combo + (fever ? 1e4 : 0); c.textContent = fever ? '×2' : '×' + combo; c.style.setProperty('--k', Math.min(1.7, 1 + combo * 0.012)); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } $('size').textContent = cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toFixed(2) + ' m';
@@ -642,7 +648,7 @@ function step(dt) {
     if (!beaten && rules.finished(ball)) finish();
   }
   ball.squash += -ball.squash * Math.min(1, dt * 7);
-  vinyl(dt, ball, Math.hypot(ball.vx, ball.vz), L.sea);
+  (L.frozen ? roll : vinyl)(dt, ball, Math.hypot(ball.vx, ball.vz), L.sea);
 }
 function draw(dt) {
   const s = ball.squash * Math.cos(clock * 24), r = ball.r * (1 + ball.pulse); ballMesh.position.set(ball.x, ball.y + ball.lift - s * r * 0.5, ball.z);
@@ -654,7 +660,7 @@ function draw(dt) {
 }
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function finish() {
-  beaten = true; state = 'done'; sfx.fanfare(); powers.clear(); if (fever) endFever(); const key = 'bigger-is-better.' + level.id; let old = null; try { old = JSON.parse(localStorage.getItem(key)); } catch { /* no storage, no record */ }
+  beaten = true; state = 'done'; sfx.fanfare(); powers.clear(); if (fever) endFever(); const key = 'bigger-is-better.' + level.id; $('downed').textContent = level.done; let old = null; try { old = JSON.parse(localStorage.getItem(key)); } catch { /* no storage, no record */ }
   const all = Object.values(SCENES), done = all.filter(s => s.done), text = (tag, t, cls) => { const el = document.createElement(tag); el.textContent = t; if (cls) el.className = cls; return el; };
   $('verdict').textContent = complaints === SCENE_N ? 'Nothing and nobody was spared.' : complaints > SCENE_N * 0.6 ? 'The council has asked you to stop.' : complaints > 2 ? 'A strongly worded letter is on its way.' : 'Quick, tidy and almost polite.';
   $('stats').replaceChildren(...[[mmss(playT), 'time'], [(ball.r * 2).toFixed(1) + ' m', 'across'], [best, 'in a row']].map(([n, l]) => { const d = text('div', l); d.prepend(text('strong', n)); return d; }));
@@ -688,7 +694,7 @@ function finishBenchmark() {
   const report={...summarizeFrames(b.samples),gpu,software:/swiftshader|llvmpipe|software|lavapipe/i.test(gpu),valid:!b.invalid,viewport:b.viewport,devicePixelRatio,qualityTiers:[...b.tiers],simulationTicks:simClock.ticks-b.tick,droppedSeconds:+(simClock.dropped-b.drop).toFixed(2),radius:+ball.r.toFixed(3),userAgent:navigator.userAgent};
   window.game.benchmarkResult=report;
   const panel=document.createElement('section'); panel.style.cssText='position:fixed;inset:8% 5% auto;max-width:600px;margin:auto;padding:20px;background:#14232a;color:white;z-index:10000;border-radius:12px;font:14px system-ui;max-height:80vh;overflow:auto';
-  const title=document.createElement('h2');title.textContent='20-second beach benchmark';const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(report,null,2);
+  const title=document.createElement('h2');title.textContent='20-second benchmark';const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=JSON.stringify(report,null,2);
   const save=document.createElement('button');save.textContent='Save results';save.onclick=()=>{const url=URL.createObjectURL(new Blob([pre.textContent],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='beach-benchmark.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   const close=document.createElement('button');close.textContent='Continue playing';close.onclick=()=>panel.remove();panel.append(title,pre,save,close);document.body.append(panel);
 }

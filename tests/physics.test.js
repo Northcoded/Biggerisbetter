@@ -104,3 +104,17 @@ test('every building in town can be grabbed by a ball that got past the tower', 
   const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/levels/beach-town.js', import.meta.url), 'utf8'), needs = [...src.matchAll(/[hb]_\w+: \[([\d.]+), 0\.\d+, '/g)].map(m => +m[1]);
   assert.ok(needs.length >= 6); assert.ok(Math.min(...needs) <= 3.1, 'something must be edible straight away'); assert.ok(Math.max(...needs) <= 5);
 });
+
+test('the ski resort has everything the rules need, and nobody standing on the start', async () => {
+  const { snow, iceAt } = await import('../src/levels/snow.js'), { beach } = await import('../src/levels/beach.js');
+  for (const make of [beach, snow]) { let s = 7; const L = make(() => (s = s * 16807 % 2147483647) / 2147483647), has = t => L.props.filter(p => p.type === t).length;
+    assert.equal(has('tower'), 1); assert.equal(has('loo'), 1); assert.ok(has('castle') > 8 && has('cart') > 0 && has('ducky') > 20); assert.equal(L.people.filter(p => p.guard).length, 1);
+    for (const p of [...L.props, ...L.people]) { assert.ok(Number.isFinite(p.x + p.z)); if (!p.hidden && !['star', 'shell'].includes(p.type)) assert.ok(Math.hypot(p.x - L.start[0], p.z - L.start[1]) > 1.5, 'clear start: ' + (p.type || p.label)); }
+    for (const p of L.people) if (p.scene) assert.ok(L.scenes[p.scene], p.scene); }
+  assert.ok(iceAt(25, 1) > 0 && iceAt(0, 24) > 0 && iceAt(0, 8) < 0);
+});
+test('an avalanche runs the length of the resort and then settles', () => {
+  const H = new Float32Array(1024 * 512), f = createFlow({ H, NX: 1024, x0: -51.2, z0: -31.6, bed: () => 0, seaZ: 29, frozen: true }); let far = -99; f.slide(0.5, 2.6);
+  for (let i = 0; i < 30 * 9; i++) { f.step(1 / 30); for (let z = -30; z < 27; z += 1) if (f.at(0, z) > 0.08) far = Math.max(far, z); } assert.ok(far > 0, 'reached ' + far);
+  for (let i = 0; i < 30 * 30; i++) f.step(1 / 30); let left = 0; for (let z = -30; z < 27; z++) left = Math.max(left, f.at(0, z)); assert.ok(left < 0.02, 'left ' + left);
+});

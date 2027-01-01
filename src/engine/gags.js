@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { toy } from '../models.js';
 import { surface } from '../look.js';
 const NO = ['No no no no!', 'I’m not going!', 'Let GO of me!', 'I’ve just got here!'], HELD = ['Don’t let go!', 'Let go!!', 'Why are you holding me?', 'We’re a team!'], ESCAPE = ['Ha!', 'Not today!', 'Phew.'], ICE = ['ICE CREAM!', 'Free ice cream!', 'Mine!'];
-export function createGags({ scene, ball, ents, grid, bodies, sand, L, world, sfx, say, take, knock, release, attach, live }) {
+export function createGags({ scene, ball, ents, grid, bodies, sand, L, world, sfx, say, take, knock, release, attach, live, treat = ICE }) {
   const acts = [], found = [], R = Math.random, pick = l => l[l.length * R() | 0], X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v = new THREE.Vector3();
   const mat = surface({ vertexColors: true, side: THREE.DoubleSide }), part = n => { const g = toy(n); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new THREE.Mesh(g, mat); m.visible = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; }, door = part('s_door'), dark = part('s_dark');
   const cones = ents.filter(e => e.type === 'cone' && e.st === 'hidden'); let loo = null, sitter = null, canopy = null, nextLift = 0, time = 0;
@@ -38,7 +38,7 @@ export function createGags({ scene, ball, ents, grid, bodies, sand, L, world, sf
       if (e.type === 'cart') this.burst(e);
     },
     burst(e) { if (e.spilt) return; e.spilt = true; let n = 0; for (const c of cones) if (c.st === 'hidden' && n < 14) { const a = n++ * 2.4, s = 2 + R() * 4; release(c, e.x + Math.cos(a) * 0.6, 2.2, e.z + Math.sin(a) * 0.6, Math.cos(a) * s, 5 + R() * 4, Math.sin(a) * s); } for (const c of [0xffa6c9, 0xfff3d0, 0x9be8c8]) world.burst(e.x, 2.2, e.z, 0.09, 5, c); sfx.splat(); sfx.fanfare(); let k = 0;
-      for (const o of ents) if (o.person && /idle|flee|lie/.test(o.st) && o.hut === undefined && Math.hypot(o.x - e.x, o.z - e.z) < 26) { if (o.st === 'lie' || o.pose === 'sit') { o.y = o.hy; if (!o.b) bodies.add(o, 'led'); } o.st = 'idle'; o.pose = null; o.afloat = undefined; o.treat = 6 + R() * 2; o.dirty = true; if (k++ < 2) say(o, pick(ICE), 1.8); } },
+      for (const o of ents) if (o.person && /idle|flee|lie/.test(o.st) && o.hut === undefined && Math.hypot(o.x - e.x, o.z - e.z) < 26) { if (o.st === 'lie' || o.pose === 'sit') { o.y = o.hy; if (!o.b) bodies.add(o, 'led'); } o.st = 'idle'; o.pose = null; o.afloat = undefined; o.treat = 6 + R() * 2; o.dirty = true; if (k++ < 2) say(o, pick(treat), 1.8); } },
     crave(e, dt) { // ice cream first, consequences later
       e.treat -= dt; const dx = ball.x - e.x, dz = ball.z - e.z, d = Math.hypot(dx, dz) || 1, t = Math.atan2(dx, dz) + Math.sin(time * 3 + e.phase) * 0.3 - e.yaw, s = 3.4 + ball.r * 0.9; e.yaw += Math.atan2(Math.sin(t), Math.cos(t)) * Math.min(1, dt * 8); if (d > ball.r * 0.8) { e.x += Math.sin(e.yaw) * s * dt; e.z += Math.cos(e.yaw) * s * dt; } e.stroll = true; e.gawk = 2; e.shock = 0; e.dirty = true; if (e.treat <= 0) e.stroll = false; },
     seat(man, box) { loo = box; sitter = man; bodies.remove(man); man.st = 'idle'; man.x = box.x; man.y = box.y; man.z = box.z; man.reading = true; man.gagged = true; man.mount = box; take(man); say(man, 'OCCUPIED!', 2.4); },

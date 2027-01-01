@@ -37,7 +37,9 @@ Drag anywhere to roll and tap to hop, or use arrows/WASD and space. A second per
 - Reactions live in `game.js` under "Everybody notices" (heads follow the ball, gawkers gather, gulls take off, palms drop bananas).
 - `src/levels/beach-town.js` - the high street and the hill behind it: houses, signs, nosy residents, traffic, crops, animals, windmill. Its `jolt` makes the town hop when something heavy lands.
 - `src/levels/town-smash.js` - the ending: houses, lamps, cars and livestock torn up and carried off on the ball, and the sea coming in after you. The timer and the hill finale are in `beach-level.js`.
-- `src/levels/beach-world.js` - beach light, sky, sea, sand trails and particles.
+- `src/levels/beach-world.js` - the sea, the boulders and the dune grass. `effects.js` holds the sun and particles every level shares; `town-kit.js` and `rules.js` hold the town and the order of events.
+- `src/levels/snow.js`, `snow-level.js`, `snow-world.js`, `snow-town.js` - the ski resort: layout, what each object turns into in the cold, ponds and snowfall, and the village under the sleeping mountain. `src/snowball.js` is you.
+- Add `?level=snow` to the address to go straight there.
 - `src/audio.js` - synthesised sound. Stuck people are muffled under the ball and clear on top.
 
 Physics is custom rather than a general rigid-body engine. Ordinary loose props use horizontal mass-based impulses, vertical gravity/bounce and ground friction; fast pickups can kick props briefly before collection. Attachment mass and local centre-of-mass offsets affect acceleration and rolling. Fixed structures and authored scenes retain their existing rules. The fixed clock runs 60 simulation ticks per second with a maximum of five catch-up ticks per rendered frame; excessive backlog is discarded. Rendering remains decoupled from simulation ticks.
@@ -60,7 +62,7 @@ Each level has little scenes listed under `scenes` in its level file. Wreck one 
 
 ## Levels
 
-Levels stand alone; they do not have to connect. The beach is playable. Ideas so far: snow resort, ocean as a fish, town, space.
+Levels stand alone; they do not have to connect. The beach and the snow resort are playable; both are open from the title screen while they are being polished. Ideas so far: ocean as a fish, town, space.
 
 ## Characters
 

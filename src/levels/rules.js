@@ -19,7 +19,7 @@ function step(dt) {
 // Then, up the hill. He has been holding that ice cream for three thousand years.
 function finale(dt) {
   ft += dt; const [ix, iz] = town.target, dx = ix - ball.x, dz = iz - ball.z, d = Math.hypot(dx, dz) || 1, r = ball.r;
-  if (phase === 'climb') { const v = Math.min(30, 9 + d * 0.55); ball.vx += (dx / d * v - ball.vx) * Math.min(1, dt * 4); ball.vz += (dz / d * v - ball.vz) * Math.min(1, dt * 4); if (d < 17 || ft > 7) { phase = 'leap'; ft = 0; const t = 1.7; ball.air = true; ball.vy = 8 * t + (town.hill(ix, iz) - ball.gnd) / t; ball.leap = [dx / t, dz / t]; sfx.boing(0.6); sfx.whistleDown(); } }
+  if (phase === 'climb') { const v = Math.min(30, 9 + d * 0.55); ball.vx += (dx / d * v - ball.vx) * Math.min(1, dt * 4); ball.vz += (dz / d * v - ball.vz) * Math.min(1, dt * 4); if (d < 17 || ft > 7) { phase = 'leap'; ft = 0; const t = cfg.leap || 1.7; ball.air = true; ball.vy = 8 * t + ((town.perchY ?? town.hill(ix, iz)) - ball.gnd) / t; ball.leap = [dx / t, dz / t]; sfx.boing(0.6); sfx.whistleDown(); } }
   else if (phase === 'leap') { ball.vx = ball.leap[0]; ball.vz = ball.leap[1]; if (!ball.air && ft > 0.3) { phase = 'gaze'; ft = 0; ball.vx = ball.vz = 0; town.payoff(ball); town.jolt(1, ball.x, ball.z); api.shake(1.2); sfx.crash(); sfx.splat(); world.cloud(ix, ball.y, iz, 40, 1.4, 16, [0xffffff, 0xffe0ec, 0xfff6e2], 2); for (const [i, c] of [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0xffffff].entries()) world.burst(ix + (i - 2) * 6, ball.y + r + 3, iz + 4, 0.35, 13, c); } }
   else if (town.gaze?.(dt, ft, ball, api)) { if (ft > cfg.time) { phase = ''; over = true; rush = 0; } }
   else { const ex = cfg.rest[0] - ball.x, ez = cfg.rest[1] - ball.z, e = Math.hypot(ex, ez), v = ft < 0.7 ? 0 : Math.min(13, e * 1.4); ball.vx += ((e ? ex / e : 0) * v - ball.vx) * Math.min(1, dt * 5); ball.vz += ((e ? ez / e : 0) * v - ball.vz) * Math.min(1, dt * 5); if (ft > 0.9 && !flew) { flew = true; sfx.fanfare(); } if (Math.random() < dt * 2.2) world.burst(ball.x + (Math.random() - 0.5) * 50, ball.y + 14 + Math.random() * 12, ball.z + 10, 0.3, 11, [0xff4438, 0xffc21f, 0x35d0ff, 0xff6ad5, 0x7dff8a][Math.random() * 5 | 0]); if (ft > 7) { phase = ''; over = true; rush = 0; } }
@@ -28,7 +28,7 @@ function tick(dt) {
   if (phase) return finale(dt);
   topple += dt; const t = Math.min(1, topple / 1.9), a = 1.5 * t * t * t, wob = Math.sin(topple * 26) * 0.02 * (1 - t);
   tower.q.setFromAxisAngle(v1.set(1, 0, 0), -a); tower.q.multiply(q1.setFromAxisAngle(v2.set(0, 0, 1), wob)); v1.set(0, tower.hy, 0).applyQuaternion(tower.q); tower.y = v1.y; tower.z = tower.bz + v1.z; tower.custom = tower.dirty = true;
-  if (!tower.down) { v1.set(0, 3.5 + guard.hy, 1.6).applyQuaternion(tower.q); guard.y = v1.y; guard.z = tower.bz + v1.z; guard.dirty = true; }
+  if (!tower.down) { v1.set(0, (cfg.perch || 3.5) + guard.hy, 1.6).applyQuaternion(tower.q); guard.y = v1.y; guard.z = tower.bz + v1.z; guard.dirty = true; }
   if (Math.random() < 0.3) world.cloud(tower.x + (Math.random() - 0.5) * 4, 0.3, tower.bz, 1, 0.4, 2, [0xffe9cf]);
   if (t < 1) return;
   if (tower.down) { if (topple < 2.5) return; topple = 0; api.slow(0.5); for (let i = 0; i < 6; i++) sand.dent(tower.x + (i % 2 ? 0.8 : -0.8), L.wall + 1.4 - i * 0.1, 1.3, 0.12); take(tower); for (const e of ents) if (e.T === PROPS.fence && e.st !== 'stuck') take(e); return; }

@@ -49,7 +49,7 @@
   .panel { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; pointer-events:none; } .panel[hidden] { display:none; }
   .panel button { pointer-events:auto; font-size:26px; padding:8px 40px 10px; background:var(--hot); color:#fff; }
   .menu #top, .menu #news, .menu .say { visibility:hidden; }
-  #start { justify-content:space-between; padding-top:calc(9vh + env(safe-area-inset-top)); padding-bottom:calc(7vh + env(safe-area-inset-bottom)); }
+  #start { justify-content:space-between; padding-top:calc(6vh + env(safe-area-inset-top)); padding-bottom:calc(4vh + env(safe-area-inset-bottom)); }
   h1 { margin:0; font-size:min(25vw,15vh); line-height:.78; letter-spacing:-.01em; -webkit-text-stroke-width:.13em; filter:drop-shadow(0 .06em 0 var(--ink)); }
   h1 span { display:block; } h1 b { display:inline-block; font-weight:400; font-size:calc(1em * var(--s)); animation:drop .7s cubic-bezier(.3,1.7,.5,1) both; animation-delay:calc(var(--i) * .05s + .15s); } h1 .is { font-size:.42em; line-height:1.15; color:var(--paper); } h1 .a { color:#ff7a5c; } h1 .c { color:var(--sun); }
   @keyframes drop { from { opacity:0; transform:translateY(-70%) scale(.4) rotate(-20deg); } }
@@ -60,6 +60,7 @@
   #stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } #stats div { background:#ffe9b8; border-radius:14px; padding:9px 4px 7px; font-size:13px; line-height:1.15; } #stats strong { display:block; font:400 26px/1.1 var(--big); } #record { color:var(--sea); margin:8px 0 0; min-height:22px; }
   #complaints { text-align:left; margin:10px 0 0; } #complaints h3 { margin:0 0 4px; font:400 19px/1.2 var(--big); } #tally { list-style:none; padding:0; margin:0; font-size:15px; } #tally li { padding:3px 0 3px 26px; position:relative; } #tally li::before { content:""; position:absolute; left:3px; top:7px; width:12px; height:7px; border:solid var(--sea); border-width:0 0 4px 4px; transform:rotate(-45deg); } #tally li.todo { opacity:.6; } #tally li.todo::before { border:3px solid var(--ink); border-radius:50%; width:13px; height:13px; top:6px; transform:none; } #made { font-size:14px; margin:10px 0 16px; }
   #card .row { display:flex; gap:10px; justify-content:center; align-items:center; } #card button { padding:7px 26px 9px; } #card #keep { background:var(--paper); color:var(--ink); font-size:19px; padding:7px 16px 9px; }
+  #card .row { flex-wrap:wrap; } #card #next { flex:1 0 100%; } #start #go { padding:6px 54px 10px; } #start p { margin-bottom:12px; } #levels { display:flex; gap:10px; justify-content:center; margin:0 0 10px; } #levels button { font-size:21px; padding:4px 22px 7px; background:#fff6e2; color:var(--ink); } #levels button[aria-pressed=true] { background:var(--sun); }
   @media (orientation:landscape) and (max-height:520px) { h1 { font-size:26vh; } h1 span { display:inline; margin:0 .08em; } #start p br { display:none; } #mid { top:calc(12px + env(safe-area-inset-top)); } #tally { columns:2; } }
   @media (prefers-reduced-motion:reduce) { h1 b, #go, #card, #size.jump, #combo.hit, .chaos #chaos, .fever #heat { animation:none !important; } }
 </style>
@@ -75,13 +76,13 @@
 <button id="mute" aria-pressed="false" aria-label="Mute sound"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11v6h4l6 5V6l-6 5z" fill="currentColor"/><path class="on" d="M18.500 10.500q3 3.500 0 7M22 7.500q5.500 6.500 0 13"/><path class="off" d="M19 11l6 6M25 11l-6 6"/></svg></button>
 <section id="start" class="panel">
   <h1 class="o" aria-label="Bigger is Better"><span class="a"><b style="--s:0.62;--i:0">B</b><b style="--s:0.7;--i:1">i</b><b style="--s:0.79;--i:2">g</b><b style="--s:0.89;--i:3">g</b><b style="--s:1.0;--i:4">e</b><b style="--s:1.12;--i:5">r</b></span><span class="is"><b style="--s:1;--i:6">i</b><b style="--s:1;--i:7">s</b></span><span class="c"><b style="--s:0.72;--i:8">B</b><b style="--s:0.8;--i:9">e</b><b style="--s:0.88;--i:10">t</b><b style="--s:0.97;--i:11">t</b><b style="--s:1.07;--i:12">e</b><b style="--s:1.18;--i:13">r</b></span></h1>
-  <div><p class="o">Drag to roll. Tap to hop.<br><small>Two players? Tap things to throw them.</small></p><button id="go" disabled>Unpacking the beach…</button></div>
+  <div><div id="levels" role="group" aria-label="Level"></div><p class="o">Drag to roll. Tap to hop.<br><small>Two players? Tap things to throw them.</small></p><button id="go" disabled>Unpacking the beach…</button></div>
 </section>
 <section id="done" class="panel" hidden><div id="card">
-  <h2>Town: flattened</h2><p id="verdict"></p>
+  <h2 id="downed">Town: flattened</h2><p id="verdict"></p>
   <div id="stats"></div><p id="record"></p>
   <div id="complaints"><h3 id="heard"></h3><ul id="tally"></ul></div><p id="made"></p>
-  <div class="row"><button id="again">Again!</button><button id="keep">Keep rolling</button></div></div></section>
+  <div class="row"><button id="next"></button><button id="again">Again!</button><button id="keep">Keep rolling</button></div></div></section>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

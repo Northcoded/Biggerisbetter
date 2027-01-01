@@ -33,7 +33,9 @@ export function createGround(scene, renderer, L, time) {
       loose.delete(t); if (moved > 0.0015) { touch(i0 - 1, j0, i1 + 1, j1 + 1); if (left > dt) loose.set(t, left - dt); } }
   }
   // Press a sphere of radius r, with its lowest point at height y0, into the ground. (vx, vz) throws more of the spoil forwards.
+  const iced = (x, z) => L.ice && L.ice(x, z) > 0;
   function press(x, z, r, y0, vx = 0, vz = 0) {
+    if (iced(x, z)) return 0;
     const a = Math.sqrt(Math.max(0.0001, 2 * r * Math.max(0.01, 0.12 - y0))), rim = a * 1.7 + 0.15, [i0, j0, i1, j1] = box(x, z, rim); let moved = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = X0 + (i + 0.5) * CELL - x, dz = Z0 + (j + 0.5) * CELL - z, d2 = dx * dx + dz * dz; if (d2 >= r * r) continue; const y = y0 + r - Math.sqrt(r * r - d2), k = j * NX + i; if (H[k] > y) { moved += H[k] - y; H[k] = y; } }
     if (moved < 1e-5) return 0;
@@ -44,11 +46,12 @@ export function createGround(scene, renderer, L, time) {
   }
   // A quick bowl-shaped dent with a raised lip: footprints, landing bricks, a whole roof.
   function dent(x, z, R, depth) {
+    if (iced(x, z)) return;
     const [i0, j0, i1, j1] = box(x, z, R * 1.6 + CELL); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z) / R; if (d > 1.6) continue; const k = j * NX + i; H[k] = Math.max(-0.75, H[k] + (d < 1 ? -depth * (1 - d * d) : depth * 0.32 * Math.sin((d - 1) / 0.6 * Math.PI))); }
     slump(i0, j0, i1, j1); touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1);
   }
   // Tip a heap of sand onto the beach. It slumps to its own angle.
-  function heap(x, z, R, h) { const [i0, j0, i1, j1] = box(x, z, R); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z) / R; if (d < 1) H[j * NX + i] += h * (1 - d * d) * (0.8 + Math.random() * 0.4); } touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1); }
+  function heap(x, z, R, h) { if (iced(x, z)) return; const [i0, j0, i1, j1] = box(x, z, R); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(X0 + (i + 0.5) * CELL - x, Z0 + (j + 0.5) * CELL - z) / R; if (d < 1) H[j * NX + i] += h * (1 - d * d) * (0.8 + Math.random() * 0.4); } touch(i0, j0, i1 + 1, j1 + 1); stir(i0, j0, i1, j1); }
 
   // Ripples from heavy landings, travelling outwards.
   const waves = Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)), info = Array.from({ length: 3 }, () => new THREE.Vector4(1, 1, 1, 0)); let wi = 0;
@@ -81,27 +84,29 @@ export function createGround(scene, renderer, L, time) {
 }
 
 // Snow: blue in the hollows, glitter on top, and if you dig far enough, last summer's grass.
-const SNOW = `{ float gr=s3.r*.6+s1.r*.4, lowv=smoothstep(-.10,-.17,h0+(gr-.5)*.09); vec3 snow=mix(vec3(.80,.87,.97),vec3(.93,.96,1.),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); snow*=mix(1.,s2.r*2.,.07)*mix(vec3(1.),vec3(.66,.79,.98),clamp(cave*6.,0.,.9)+packed_*.28)*(1.+clamp(-cave*2.,0.,.07));
-          vec3 grass=mix(vec3(.20,.27,.07),vec3(.36,.31,.13),smoothstep(.35,.65,gr))*mix(1.,s3.r*2.,.5); diffuseColor.rgb=mix(snow,grass,lowv); float tw=fract(sin(dot(floor(P*26.),vec2(12.99,78.23)))*43758.5); glint=step(.985,tw)*pow(.5+.5*sin(tw*900.+dot(cameraPosition.xz,vec2(5.3,7.1))+uT*1.5),8.)*(1.-lowv)*smoothstep(26.,8.,distance(cameraPosition.xz,P)); }`;
+const SNOW = () => `{ float gr=s3.r*.6+s1.r*.4, lowv=smoothstep(-.10,-.17,h0+(gr-.5)*.09); vec3 snow=mix(vec3(.70,.79,.94),vec3(.86,.905,.97),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); snow*=mix(1.,s2.r*2.,.07)*mix(vec3(1.),vec3(.50,.68,.97),clamp(cave*7.,0.,.95)+packed_*.28)*(1.+clamp(-cave*2.,0.,.07));
+          vec3 grass=mix(vec3(.20,.27,.07),vec3(.36,.31,.13),smoothstep(.35,.65,gr))*mix(1.,s3.r*2.,.5); diffuseColor.rgb=mix(snow,grass,lowv); float tw=fract(sin(dot(floor(P*26.),vec2(12.99,78.23)))*43758.5); glint=step(.985,tw)*smoothstep(.42,.12,length(fract(P*26.)-.5))*pow(.5+.5*sin(tw*900.+dot(cameraPosition.xz,vec2(5.3,7.1))+uT*1.5),8.)*(1.-lowv)*smoothstep(26.,8.,distance(cameraPosition.xz,P));
+          float k=ICE(P); ice=smoothstep(0.,.03,k); vec3 deep=mix(vec3(.16,.42,.56),vec3(.38,.66,.78),s2.r*.9+.25*sin(P.x*.5+sin(P.y*.7))); vec2 j=P*.55+(s2.gb-.5)*1.6, c0=floor(j); float d1=9.,d2=9.; for(int a=-1;a<2;a++) for(int b=-1;b<2;b++){ vec2 g=c0+vec2(float(a),float(b)); vec2 o=g+fract(sin(vec2(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3))))*43758.5)-j; float q=dot(o,o); if(q<d1){ d2=d1; d1=q; } else d2=min(d2,q); }
+          float cr=smoothstep(.05,.0,sqrt(d2)-sqrt(d1))*smoothstep(.35,.6,s1.r+.1), sc=smoothstep(.985,1.,sin(P.x*3.+sin(P.y*.8)*5.+s2.r*4.))*.35; vec3 ic=mix(deep,vec3(.86,.95,1.),clamp(cr*.65+sc+smoothstep(.55,.8,s2.r)*.25,0.,1.)); ic=mix(ic,vec3(.95,.98,1.),smoothstep(.10,.0,k)*.8); diffuseColor.rgb=mix(diffuseColor.rgb,ic,ice); glint*=1.-ice; }`;
 function material(L, time, tex, waves, info, tW, hole) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.7 }), head = `uniform sampler2D tH; uniform vec4 uW[3],uI[3];
     float gH(vec2 p){ vec2 q=(p-vec2(${X0.toFixed(3)},${Z0.toFixed(3)}))/vec2(${(NX * CELL).toFixed(3)},${(NZ * CELL).toFixed(3)}); if(q.x<=0.||q.y<=0.||q.x>=1.||q.y>=1.) return 0.; return texture2D(tH,q).r; }
     float gW(vec2 p){ float s=0.; for(int i=0;i<3;i++) if(uW[i].w>0.){ float d=distance(p,uW[i].xy),f=uW[i].z*uI[i].x,k=(d-f)/uI[i].z; s+=uW[i].w*exp(-k*k)*(1.-smoothstep(0.,uI[i].y,d)); } return s; }`;
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { tSand: { value: sandTex }, uT: time, tH: { value: tex }, uW: { value: waves }, uI: { value: info }, tW, uHole: hole || { value: new THREE.Vector4() } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;' + head).replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 vp=(modelMatrix*vec4(position,1.)).xz; transformed.y+=-FZ*clamp((vp.y-${(L.sea + 1.5).toFixed(1)})*.3,0.,4.)+(gH(vp)*2.+gH(vp+vec2(.16,.07))+gH(vp+vec2(-.07,.16))+gH(vp+vec2(-.16,-.07))+gH(vp+vec2(.07,-.16)))/6.+gW(vp); wP=vec3(vp.x,transformed.y,vp.y);'.replace('${(L.sea + 1.5).toFixed(1)}', (L.sea + 1.5).toFixed(1)).replace('-FZ*', L.frozen ? '-0.*' : '-'));
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; uniform vec4 uHole; uniform sampler2D tSand,tW; uniform float uT; float wet,glint=0.; vec3 sN,gN;' + head + GLSL(X0, Z0))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; uniform vec4 uHole; uniform sampler2D tSand,tW; uniform float uT; float wet,glint=0.,ice=0.; vec3 sN,gN;' + head + GLSL(X0, Z0) + (L.iceGLSL || ''))
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 P=wP.xz; ${hole ? 'if(abs(P.x-uHole.x)<uHole.z&&abs(P.y-uHole.y)<uHole.w) discard;' : ''} diffuseColor.rgb*=mix(vec3(.888,.687,.423),vec3(.768,.571,.352),.5+.5*sin(P.x*.31+P.y*.17)*cos(P.y*.4-P.x*.12)); float e=.09,h0=gH(P); vec2 G=vec2(gH(P+vec2(e,0.))-gH(P-vec2(e,0.)),gH(P+vec2(0.,e))-gH(P-vec2(0.,e)))/(2.*e); vec4 q4=vec4(gH(P+vec2(.24,0.)),gH(P-vec2(.24,0.)),gH(P+vec2(0.,.24)),gH(P-vec2(0.,.24))); G=G*.75+vec2(q4.x-q4.y,q4.z-q4.w)/.48*.25; float cave=dot(q4,vec4(.25))-h0;
         G+=vec2(gW(P+vec2(.1,0.))-gW(P-vec2(.1,0.)),gW(P+vec2(0.,.1))-gW(P-vec2(0.,.1)))/.2; gN=vec3(-G.x,0.,-G.y)*1.15; float packed_=smoothstep(-.015,-.09,h0), loose=smoothstep(.01,.07,h0);
         vec3 s1=texture2D(tSand,P*.19).rgb,s2=texture2D(tSand,P.yx*.043+.37).rgb,s3=texture2D(tSand,P*.9).rgb; diffuseColor.rgb*=mix(1.,s1.r*2.,.12*(1.-packed_*.75))*mix(1.,s2.r*2.,.18)*mix(1.,s3.r*2.,.12+loose*.15);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.70,.63,.56),packed_)*mix(1.,1.05,loose);
         diffuseColor.rgb*=mix(vec3(1.),vec3(.52,.44,.42),clamp(cave*7.,0.,.85))*(1.+clamp(-cave*3.2,0.,.16)); // creases darken, crests catch the light
-        ${L.frozen ? SNOW : ''}
+        ${L.frozen ? SNOW() : ''}
         wet=${L.frozen ? '0.*' : ''}smoothstep(-4.2,-.4,P.y-(${L.sea}.+sin(P.x*.3)*.5+sin(P.x*.11+1.)*.8)); { vec4 A; levelA(P,A); wet=max(wet,${L.frozen ? '0.' : 'A.b*.95'}); }
         diffuseColor.rgb*=mix(1.,.72,wet)*(1.-.13*smoothstep(.55,.95,.5+.25*(sin(P.x*.09+uT*.16+sin(P.y*.07))+sin(P.y*.11-uT*.07+sin(P.x*.06+1.3))))); // cloud shadows, passing over
         sN=vec3((s1.gb*2.-1.)*.3*(1.-packed_*.85)*(1.-loose*.6)+(s2.gb*2.-1.)*.4*(1.-packed_*.6)+(s3.gb*2.-1.)*(.22+loose*.4),0.)*(1.-wet*.8);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.95,.32,wet);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(.95,.32,wet),.07,ice);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.9,.97,1.)*glint*1.6;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(0.,1.,0.)+gN+vec3(sN.x,0.,-sN.y)),0.)).xyz);'); };
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(normalize(vec3(0.,1.,0.)+(gN+vec3(sN.x,0.,-sN.y))*(1.-ice*.93)),0.)).xyz);'); };
   return m;
 }

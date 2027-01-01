@@ -49,7 +49,7 @@ export function createBodies({ L, sand, huts, phone }) {
   }
   function shapes(e) {
     if (e.person) return [RAPIER.ColliderDesc.capsule(Math.max(0.05, e.hy - 0.24), 0.24)]; if (e.dog) return [RAPIER.ColliderDesc.cuboid(0.13, 0.26, 0.28)]; if (e.brick) return [RAPIER.ColliderDesc.cuboid(0.3, 0.147, 0.15)];
-    const s = e.s, geo = e.mesh.geometry, spec = SHAPES[e.type], o = geo.userData.centre || { x: 0, y: e.half[1] / s, z: 0 };
+    const s = e.s, geo = e.mesh.geometry, spec = 'shape' in e.T ? e.T.shape : SHAPES[e.type], o = geo.userData.centre || { x: 0, y: e.half[1] / s, z: 0 };
     if (spec) return spec.map(([k, ...v]) => { const [x, y, z] = v.slice(-3), d = k === 'cyl' ? RAPIER.ColliderDesc.cylinder(v[0] * s, v[1] * s) : k === 'cone' ? RAPIER.ColliderDesc.cone(v[0] * s, v[1] * s) : k === 'ball' ? RAPIER.ColliderDesc.ball(v[0] * s) : RAPIER.ColliderDesc.cuboid(v[0] * s, v[1] * s, v[2] * s); return d.setTranslation((x - o.x) * s, (y - o.y) * s, (z - o.z) * s); });
     return [RAPIER.ColliderDesc.convexHull(Float32Array.from(hull(geo).flatMap(p => [p[0] * s, p[1] * s, p[2] * s]))) || RAPIER.ColliderDesc.cuboid(...e.half)];
   }
@@ -98,13 +98,13 @@ export function createBodies({ L, sand, huts, phone }) {
     const { x: bx, z: bz } = bb.translation(); lim = clamp(lim * (busy > budget ? 0.97 : 1.01), 4 + br * 2.6, 60); busy = 0;
     for (const e of live) {
       const b = e.b; if (b.isSleeping()) { e.awake = false; continue; } e.awake = true; busy++;
-      const p = b.translation(), v = b.linvel(), q = b.rotation(); let floor = sand.floor(p.x, p.z);
+      const p = b.translation(), v = b.linvel(), q = b.rotation(); if (v.y > 17) { v.y = 17; b.setLinvel(v, true); } /* funny up to about ten metres; beyond that they just vanish */ let floor = sand.floor(p.x, p.z);
       if (!(p.y > -8) || Math.abs(p.x) > L.half + 1 || p.z > L.near + 1) { b.setTranslation({ x: clamp(e.x, -L.half + 1, L.half - 1), y: 1, z: clamp(e.z, L.wall + 1, L.near - 1) }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); continue; }
       if (p.y < floor) { p.y = floor + 0.04; b.setTranslation(p, true); if (v.y < 0) b.setLinvel({ x: v.x, y: 0, z: v.z }, true); }
       e.x = p.x; e.y = p.y; e.z = p.z; e.q.set(q.x, q.y, q.z, q.w); e.vx = v.x; e.vy = v.y; e.vz = v.z; e.dirty = true;
       { const w0 = b.angvel(), slow = v.x * v.x + v.y * v.y + v.z * v.z < 0.02 && w0.x * w0.x + w0.y * w0.y + w0.z * w0.z < 0.12, away = !seen(p.x - bx, p.z - bz); // nothing to see: let it rest
 if (away && slow || away && e.wet) { b.sleep(); continue; } if (slow && !e.wet) { b.setLinvel({ x: v.x * 0.6, y: v.y, z: v.z * 0.6 }, false); b.setAngvel({ x: w0.x * 0.6, y: w0.y * 0.6, z: w0.z * 0.6 }, false); } }
-      const h = Math.max(0.08, e.thin || 0.15), pool = sand.waterAt(p.x, p.z), fl = pool > 0.02 && sand.water ? sand.water.flow(p.x, p.z) : null, deep = Math.max(p.z > L.sea - 1 ? 0.02 + Math.sin(time * 1.6 + p.x * 0.4 + p.z * 0.3) * 0.07 : -9, pool > 0.04 ? floor + pool : -9), sub = clamp((deep - (p.y - h)) / (2 * h), 0, 1); e.wet = sub;
+      const h = Math.max(0.08, e.thin || 0.15), pool = sand.waterAt(p.x, p.z), fl = pool > 0.02 && sand.water ? sand.water.flow(p.x, p.z) : null, deep = Math.max(!L.frozen && p.z > L.sea - 1 ? 0.02 + Math.sin(time * 1.6 + p.x * 0.4 + p.z * 0.3) * 0.07 : -9, pool > 0.04 ? floor + pool : -9), sub = clamp((deep - (p.y - h)) / (2 * h), 0, 1); e.wet = sub;
       if (fl && sub > 0.02) { const k = Math.min(1, dt * 5 * Math.min(1, sub * 1.6)); v.x += (fl.x - v.x) * k; v.z += (fl.z - v.z) * k; }
       if (sub > 0) { const f = Math.exp(-dt * (1.8 * sub)), up = e.floaty || (e.person ? 1.5 : 1.7); b.setLinvel({ x: v.x * f + Math.sin(time * 0.7 + p.z) * 0.1 * dt, y: v.y * Math.exp(-dt * 3 * sub) + 15 * up * sub * dt, z: v.z * f - 0.12 * dt }, true); const w = b.angvel(), g = Math.exp(-dt * 2.5 * sub);
         const ux = 2 * (q.x * q.y - q.w * q.z), uz = 2 * (q.y * q.z + q.w * q.x), right = e.T?.sea ? 9 * dt : 1.5 * dt; b.setAngvel({ x: w.x * g - uz * right, y: w.y * g, z: w.z * g + ux * right }, true); }

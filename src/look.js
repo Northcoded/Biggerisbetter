@@ -52,7 +52,7 @@ export function surface({ fixed, rough = 0.5, repaint, ...o } = {}) { // repaint
       attribute float surf; varying float vSurf, vGlow; varying vec2 vPU; varying vec3 vOP, vON, vMx, vMy, vMz;`).replace('#include <color_vertex>', `#include <color_vertex>
       vGlow=0.;
       #if defined(USE_COLOR) && defined(USE_INSTANCING_COLOR)
-      vec3 ic=instanceColor.rgb; vGlow=step(1.75,min(ic.r,min(ic.g,ic.b))); ic-=2.*vGlow; vColor.rgb=color.rgb*(surf>7.5&&surf<8.5?vec3(max(ic.r,max(ic.g,ic.b))):ic); // 8: keeps its own colour, but still darkens
+      vec3 ic=instanceColor.rgb; vGlow=step(1.75,min(ic.r,min(ic.g,ic.b))); ic-=2.*vGlow; vColor.rgb=color.rgb*(surf>7.5&&surf<8.5?vec3(smoothstep(.04,.34,max(ic.r,max(ic.g,ic.b)))):ic); // 8: keeps its own colour, but still darkens
       #endif`).replace('#include <project_vertex>', `#include <project_vertex>
       vSurf=${fixed ? fixed.toFixed(1) : 'surf'}; vPU=uv; vOP=position; vON=normal; mat3 M=mat3(modelViewMatrix);
       #ifdef USE_INSTANCING
